@@ -1,12 +1,18 @@
 # Nexora
 
-[Beta 0.0.3 para Windows · instalação, atualização e recuperação](docs/distribuicao-beta-003.md)
+O Nexora é um aplicativo para organizar notas, imagens e ideias em um mapa visual. Seus projetos ficam salvos no navegador do seu computador.
 
-[Orquestração com o Gemini](ORQUESTRACAO.md)
+## Como baixar e abrir no Windows 10 ou 11
 
-[Plano de implementação por fluxo, cronograma e checklist do MVP](docs/cronograma-implementacao.md) · [Registro das entregas](docs/log-implementacao-react.md)
+1. **Abra a página de downloads.** Clique em [Releases do Nexora](https://github.com/theVyke/Nexora/releases) e localize a versão **v0.0.3-beta.1**.
+2. **Baixe o aplicativo.** Abaixo da descrição dessa versão, procure a lista **Assets**. Se estiver recolhida, clique em **Assets** para expandir. Clique no arquivo **Nexora-0.0.3-beta.1-Windows.zip**. O item *Source code* contém o código do projeto, e o arquivo `.nxupdate` serve para atualizar uma instalação existente.
+3. **Extraia o ZIP.** No Explorador de Arquivos, abra **Downloads**, clique com o botão direito no ZIP, escolha **Extrair tudo…** e confirme em **Extrair**.
+4. **Inicie o Nexora.** Na pasta extraída, clique duas vezes em **Nexora.exe**. O aplicativo abrirá no navegador em `http://127.0.0.1:4174`. Mantenha a janela do iniciador aberta enquanto usa o Nexora.
+5. **Crie seu primeiro mapa.** Clique em **Novo projeto**. Para voltar a ele outro dia, abra **Nexora.exe** e use o mesmo navegador e perfil.
 
-## Aplicação React (MVP)
+Já usa uma versão anterior? Consulte o [guia de backup, atualização e recuperação](docs/distribuicao-beta-003.md) antes de trocar de instalação.
+
+## Para desenvolvedores · executar a partir do código
 
 Com Node.js e `npm` instalados, instale as dependências travadas na raiz do projeto:
 
@@ -73,14 +79,6 @@ Na barra de uma nota selecionada, abra **Propriedades**. Edite o título e as di
 ### Exclusões
 
 No painel, **Excluir canvas** bloqueia quadros com filhos, vínculos recebidos e a última raiz. Remover um filho permitido remove também seu cartão no pai e as linhas associadas. No Dashboard pessoal, limpe a busca e use a lixeira em Recentes para remover o projeto inteiro. É necessário digitar o nome exato. A exclusão é permanente. Exporte antes e guarde o arquivo.
-
-### Navegador de testes (Playwright)
-
-A suíte E2E usa o **Microsoft Edge** instalado localmente (`channel: 'msedge'`), dispensando download adicional quando o Edge está presente no Windows. Caso precise instalar ou atualizar o canal do navegador pelo Playwright, execute:
-
-```powershell
-npx.cmd playwright install msedge
-```
 
 ## Wireframe local
 
