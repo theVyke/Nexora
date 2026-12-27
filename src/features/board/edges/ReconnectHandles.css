@@ -1,0 +1,93 @@
+/* Alças de reconexão de extremidades de conexão (F07.2) */
+
+.nexora-reconnect-layer {
+  pointer-events: none;
+}
+
+.nexora-reconnect-grip {
+  pointer-events: all;
+  cursor: grab;
+  outline: none;
+  touch-action: none;
+}
+
+.nexora-reconnect-grip[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.nexora-reconnect-grip-hit {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.nexora-reconnect-grip-halo {
+  fill: none;
+  stroke: var(--nexora-background, #1c1c1b);
+  pointer-events: none;
+}
+
+.nexora-reconnect-grip-box {
+  fill: var(--nexora-background, #1c1c1b);
+  stroke: var(--nexora-primary, #ef4e03);
+  pointer-events: none;
+  transition:
+    fill var(--nexora-motion-hover, 120ms) ease-out,
+    stroke var(--nexora-motion-hover, 120ms) ease-out;
+}
+
+.nexora-reconnect-grip:hover .nexora-reconnect-grip-box,
+.nexora-reconnect-grip[data-dragging="true"] .nexora-reconnect-grip-box {
+  fill: var(--nexora-primary, #ef4e03);
+}
+
+.nexora-reconnect-preview-line {
+  fill: none;
+  stroke: var(--nexora-primary, #ef4e03);
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.nexora-reconnect-preview-tip {
+  fill: var(--nexora-background, #1c1c1b);
+  stroke: var(--nexora-primary, #ef4e03);
+  pointer-events: none;
+}
+
+.nexora-reconnect-preview-tip[data-snapped="true"] {
+  fill: var(--nexora-primary, #ef4e03);
+}
+
+/* Dicas de conectores válidos nos handles reais do React Flow durante reconexão */
+.react-flow[data-nexora-reconnecting="true"] {
+  cursor: grabbing;
+}
+
+.react-flow .react-flow__handle.nexora-handle[data-reconnect-target="available"],
+.react-flow .react-flow__handle[data-reconnect-target="available"] {
+  opacity: 1 !important;
+  pointer-events: all !important;
+  width: 10px;
+  height: 10px;
+  border-color: var(--nexora-primary, #ef4e03);
+  background-color: var(--nexora-background, #1c1c1b);
+  box-shadow: 0 0 0 2px rgb(239 78 3 / 24%);
+}
+
+.react-flow .react-flow__handle.nexora-handle[data-reconnect-target="active"],
+.react-flow .react-flow__handle[data-reconnect-target="active"] {
+  opacity: 1 !important;
+  pointer-events: all !important;
+  width: 11px;
+  height: 11px;
+  border-color: var(--nexora-primary, #ef4e03);
+  background-color: var(--nexora-primary, #ef4e03);
+  box-shadow:
+    0 0 0 2px var(--nexora-background, #1c1c1b),
+    0 0 0 4px rgb(239 78 3 / 40%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexora-reconnect-grip-box {
+    transition: none;
+  }
+}

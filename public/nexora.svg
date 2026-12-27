@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Nexora</title>
+  <style>
+    @media (prefers-color-scheme: dark) { path { fill: #FFFFFF } }
+  </style>
+  <path fill="#1C1C1B" d="M16 48 Q16 16 48 16 H176 Q208 16 208 48 V80 H112 V112 H16 Z M240 144 V208 Q240 240 208 240 H80 Q48 240 48 208 V176 H144 V144 Z"/>
+</svg>

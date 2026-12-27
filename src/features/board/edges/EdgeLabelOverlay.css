@@ -1,0 +1,84 @@
+.nexora-edge-label-wrap {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: all;
+  z-index: 10;
+}
+
+.nexora-edge-label-wrap[data-selected="true"] {
+  z-index: 20;
+}
+
+.nexora-edge-label-wrap[data-dragging="true"] {
+  z-index: 30;
+}
+
+.nexora-edge-label-wrap .nexora-edge-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  user-select: none;
+  touch-action: none;
+  box-shadow: 0 1px 3px rgb(16 16 16 / 45%);
+}
+
+.nexora-edge-label-wrap[data-selected="true"] .nexora-edge-label {
+  cursor: var(--nexora-cursor-grab, grab);
+  border-color: rgb(239 78 3 / 55%);
+  box-shadow:
+    0 2px 8px rgb(16 16 16 / 55%),
+    0 0 0 1px rgb(239 78 3 / 22%);
+}
+
+.nexora-edge-label-wrap[data-dragging="true"] .nexora-edge-label {
+  cursor: var(--nexora-cursor-grabbing, grabbing);
+  border-color: var(--nexora-primary, #ef4e03);
+  box-shadow:
+    0 6px 16px rgb(12 12 12 / 65%),
+    0 0 0 1px rgb(239 78 3 / 45%);
+}
+
+.nexora-edge-label:focus-visible {
+  outline: 2px solid var(--nexora-primary, #ef4e03);
+  outline-offset: 2px;
+}
+
+.nexora-edge-label-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  background-color: var(--nexora-surface, #292929);
+  color: var(--nexora-on-surface, #dcdbdb);
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 1px 4px rgb(16 16 16 / 50%);
+  transition:
+    background-color var(--nexora-motion-hover, 120ms) ease-out,
+    color var(--nexora-motion-hover, 120ms) ease-out,
+    border-color var(--nexora-motion-hover, 120ms) ease-out;
+}
+
+.nexora-edge-label-reset:hover {
+  background-color: var(--nexora-surface-high, #323231);
+  border-color: var(--nexora-primary, #ef4e03);
+  color: var(--nexora-heading, #ffffff);
+}
+
+.nexora-edge-label-reset:focus-visible {
+  outline: 2px solid var(--nexora-primary, #ef4e03);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexora-edge-label-reset {
+    transition: none;
+  }
+}

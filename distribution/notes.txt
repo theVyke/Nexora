@@ -1,0 +1,1 @@
+Iniciador local para Windows, backup de projeto em JSON e atualizações assistidas com verificação de assinatura. Os projetos continuam no mesmo navegador.

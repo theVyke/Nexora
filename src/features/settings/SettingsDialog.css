@@ -1,0 +1,463 @@
+.project-dashboard__control.deletion-settings__trigger {
+  color: var(--nexora-on-surface, #DCDBDB);
+  cursor: pointer;
+  transition:
+    background-color var(--nexora-motion-hover, 120ms) ease-out,
+    border-color var(--nexora-motion-hover, 120ms) ease-out,
+    color var(--nexora-motion-hover, 120ms) ease-out,
+    transform var(--nexora-motion-press, 80ms) ease-out;
+}
+
+.project-dashboard__control.deletion-settings__trigger:hover {
+  background-color: var(--nexora-surface-high, #323231);
+  color: var(--nexora-heading, #FFFFFF);
+}
+
+.project-dashboard__control.deletion-settings__trigger:active {
+  transform: translateY(1px);
+}
+
+.project-dashboard__control.deletion-settings__trigger:focus-visible {
+  outline: 2px solid var(--nexora-primary, #EF4E03);
+  outline-offset: 3px;
+}
+
+.deletion-settings-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-width: 520px;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--nexora-surface-low, #20201F);
+  color: var(--nexora-on-surface, #DCDBDB);
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  border-radius: var(--nexora-radius-panel, 8px);
+  box-shadow:
+    0 1px 2px rgb(22 22 22 / 50%),
+    0 4px 5px rgb(22 22 22 / 35%),
+    0 4px 8px rgb(22 22 22 / 5%);
+  font-family: var(--nexora-font-sans, "Suisse Int'l", "Inter", system-ui, -apple-system, sans-serif);
+  font-size: 14px;
+  line-height: 21px;
+  box-sizing: border-box;
+}
+
+.deletion-settings-dialog * {
+  box-sizing: border-box;
+}
+
+.deletion-settings-dialog::backdrop {
+  background-color: rgb(28 28 27 / 72%);
+}
+
+.deletion-settings-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: calc(100dvh - 32px);
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.deletion-settings-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--nexora-outline, #3A3A39);
+}
+
+.deletion-settings-dialog__title {
+  margin: 0;
+  color: var(--nexora-heading, #FFFFFF);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.deletion-settings-dialog__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: transparent;
+  color: var(--nexora-on-surface, #DCDBDB);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--nexora-motion-hover, 120ms) ease-out,
+    color var(--nexora-motion-hover, 120ms) ease-out,
+    transform var(--nexora-motion-press, 80ms) ease-out;
+}
+
+.deletion-settings-dialog__icon-btn:hover {
+  background-color: var(--nexora-surface-high, #323231);
+  color: var(--nexora-heading, #FFFFFF);
+}
+
+.deletion-settings-dialog__icon-btn:active {
+  transform: translateY(1px);
+}
+
+.deletion-settings-dialog__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.deletion-settings-dialog__section-title {
+  margin: 0;
+  color: var(--nexora-muted, #ABABA7);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.deletion-settings-dialog__fieldset {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: var(--nexora-surface, #292929);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deletion-settings-dialog__legend {
+  padding: 0;
+  margin-bottom: 4px;
+  color: var(--nexora-heading, #FFFFFF);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.deletion-settings-dialog__theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.deletion-settings-dialog__theme-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: var(--nexora-surface-low, #20201F);
+  color: var(--nexora-on-surface, #DCDBDB);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+  transition:
+    background-color var(--nexora-motion-hover, 120ms) ease-out,
+    border-color var(--nexora-motion-hover, 120ms) ease-out,
+    color var(--nexora-motion-hover, 120ms) ease-out;
+}
+
+.deletion-settings-dialog__theme-option:hover {
+  background-color: var(--nexora-surface-high, #323231);
+  color: var(--nexora-heading, #FFFFFF);
+}
+
+.deletion-settings-dialog__theme-option[data-selected="true"] {
+  border-color: var(--nexora-primary, #EF4E03);
+  background-color: color-mix(in srgb, var(--nexora-primary, #EF4E03) 14%, var(--nexora-surface-low, #20201F));
+  color: var(--nexora-heading, #FFFFFF);
+}
+
+.deletion-settings-dialog__theme-option:has(input:focus-visible) {
+  outline: 2px solid var(--nexora-primary, #EF4E03);
+  outline-offset: 3px;
+}
+
+.deletion-settings-dialog__theme-radio {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.deletion-settings-dialog__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: var(--nexora-surface, #292929);
+  cursor: pointer;
+  transition: border-color var(--nexora-motion-hover, 120ms) ease-out;
+}
+
+.deletion-settings-dialog__option:hover {
+  border-color: var(--nexora-edge, #878783);
+}
+
+.deletion-settings-dialog__checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--nexora-primary, #EF4E03);
+  cursor: pointer;
+}
+
+.deletion-settings-dialog__option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.deletion-settings-dialog__option-label {
+  color: var(--nexora-heading, #FFFFFF);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.deletion-settings-dialog__note {
+  margin: 0;
+  color: var(--nexora-muted, #ABABA7);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.deletion-settings-dialog__slider-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: var(--nexora-surface, #292929);
+}
+
+.deletion-settings-dialog__slider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.deletion-settings-dialog__slider-value {
+  color: var(--nexora-heading, #FFFFFF);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.deletion-settings-dialog__range {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--nexora-primary, #EF4E03);
+  cursor: pointer;
+}
+
+.deletion-settings-dialog__storage {
+  padding: 12px;
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: var(--nexora-surface, #292929);
+}
+
+.deletion-settings-dialog__storage .project-dashboard__footer {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.deletion-settings-dialog__transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: var(--nexora-surface, #292929);
+}
+
+.deletion-settings-dialog__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.deletion-settings-dialog__field-label {
+  color: var(--nexora-heading, #FFFFFF);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.deletion-settings-dialog__select {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: var(--nexora-surface-low, #20201F);
+  color: var(--nexora-heading, #FFFFFF);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.deletion-settings-dialog__transfer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.deletion-settings-dialog__transfer-actions .deletion-settings-dialog__btn {
+  margin-left: 0;
+  flex: 1 1 160px;
+}
+
+.deletion-settings-dialog__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--nexora-error, #FF9590);
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: var(--nexora-surface-low, #20201F);
+  color: var(--nexora-error, #FF9590);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.deletion-settings-dialog__error > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.deletion-settings-dialog__demo-note {
+  margin: 0;
+  color: var(--nexora-muted, #ABABA7);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.deletion-settings-dialog__status {
+  margin: 0;
+  color: var(--nexora-muted, #ABABA7);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.deletion-settings-dialog__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.deletion-settings-dialog__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 0 12px;
+  border-radius: var(--nexora-radius-control, 6px);
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  background-color: var(--nexora-surface, #292929);
+  color: var(--nexora-on-surface, #DCDBDB);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+  transition:
+    background-color var(--nexora-motion-hover, 120ms) ease-out,
+    border-color var(--nexora-motion-hover, 120ms) ease-out,
+    color var(--nexora-motion-hover, 120ms) ease-out,
+    transform var(--nexora-motion-press, 80ms) ease-out;
+}
+
+.deletion-settings-dialog__btn:hover:not(:disabled) {
+  background-color: var(--nexora-surface-high, #323231);
+  color: var(--nexora-heading, #FFFFFF);
+}
+
+.deletion-settings-dialog__btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.deletion-settings-dialog__btn:disabled {
+  color: var(--nexora-disabled, #7C7C7C);
+  cursor: not-allowed;
+}
+
+.deletion-settings-dialog__icon-btn:focus-visible,
+.deletion-settings-dialog__checkbox:focus-visible,
+.deletion-settings-dialog__range:focus-visible,
+.deletion-settings-dialog__select:focus-visible,
+.deletion-settings-dialog__btn:focus-visible {
+  outline: 2px solid var(--nexora-primary, #EF4E03);
+  outline-offset: 3px;
+}
+
+.nx-update p { margin: 4px 0; overflow-wrap: anywhere; }
+.nx-update a { color: var(--nexora-heading); text-decoration: underline; }
+.nx-update-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.nx-update-actions button {
+  border-radius: 6px;
+  padding: 7px 11px;
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--nexora-heading);
+  border: 1px solid var(--nexora-outline);
+  background: var(--nexora-surface);
+  cursor: pointer;
+}
+.nx-update-actions button:hover { border-color: var(--nexora-primary); }
+.nx-update-actions button:disabled { opacity: .65; cursor: wait; }
+.nx-update-actions .nx-update-primary {
+  color: var(--nexora-on-primary);
+  background: var(--nexora-primary);
+}
+.nx-update-release {
+  padding: 12px;
+  margin-top: 12px;
+  border: 1px solid var(--nexora-outline);
+  border-radius: 8px;
+}
+.nx-update-release p { font-size: 13px; white-space: pre-line; }
+.nx-update [role="alert"] { color: var(--nexora-error); }
+.deletion-settings-dialog__body[aria-busy="true"] { pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .project-dashboard__control.deletion-settings__trigger,
+  .deletion-settings-dialog__icon-btn,
+  .deletion-settings-dialog__theme-option,
+  .deletion-settings-dialog__option,
+  .deletion-settings-dialog__btn {
+    transition: none;
+  }
+
+  .project-dashboard__control.deletion-settings__trigger:active,
+  .deletion-settings-dialog__icon-btn:active,
+  .deletion-settings-dialog__btn:active {
+    transform: none;
+  }
+}

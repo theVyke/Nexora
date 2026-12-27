@@ -1,0 +1,9 @@
+.nexora-bezier-control { pointer-events: all; cursor: grab; outline: none; }
+.nexora-bezier-control[data-dragging="true"] { cursor: grabbing; }
+.nexora-bezier-tether { stroke: var(--nexora-primary, #ef4e03); stroke-width: 1.25; stroke-dasharray: 4 3; pointer-events: none; opacity: .8; }
+.nexora-bezier-hit { fill: transparent; stroke: none; }
+.nexora-bezier-focus { fill: none; stroke: var(--nexora-primary, #ef4e03); stroke-width: 2; opacity: 0; pointer-events: none; }
+.nexora-bezier-control:focus-visible .nexora-bezier-focus { opacity: 1; }
+.nexora-bezier-knob { fill: var(--nexora-background, #1c1c1b); stroke: var(--nexora-primary, #ef4e03); stroke-width: 1.75; pointer-events: none; }
+.nexora-bezier-control:hover .nexora-bezier-knob,
+.nexora-bezier-control[data-dragging="true"] .nexora-bezier-knob { fill: var(--nexora-primary, #ef4e03); }

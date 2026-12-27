@@ -1,0 +1,67 @@
+/* Alças de ajuste manual de trajeto ortogonal (F07) */
+
+.nexora-route-grip {
+  pointer-events: all;
+  outline: none;
+}
+
+.nexora-route-grip[data-axis="x"] {
+  cursor: ew-resize;
+}
+
+.nexora-route-grip[data-axis="y"] {
+  cursor: ns-resize;
+}
+
+.nexora-route-grip-hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.nexora-route-grip-body {
+  fill: var(--nexora-background, #1c1c1b);
+  stroke: var(--nexora-primary, #ef4e03);
+  stroke-width: 1.5px;
+  transition:
+    fill var(--nexora-motion-hover, 120ms) ease-out,
+    stroke var(--nexora-motion-hover, 120ms) ease-out,
+    stroke-width var(--nexora-motion-hover, 120ms) ease-out;
+}
+
+.nexora-route-grip-line {
+  stroke: var(--nexora-primary, #ef4e03);
+  stroke-width: 1.25px;
+  stroke-linecap: round;
+  pointer-events: none;
+  transition: stroke var(--nexora-motion-hover, 120ms) ease-out;
+}
+
+.nexora-route-grip:hover .nexora-route-grip-body,
+.nexora-route-grip[data-dragging="true"] .nexora-route-grip-body {
+  fill: var(--nexora-primary, #ef4e03);
+  stroke: var(--nexora-primary, #ef4e03);
+}
+
+.nexora-route-grip:hover .nexora-route-grip-line,
+.nexora-route-grip[data-dragging="true"] .nexora-route-grip-line {
+  stroke: var(--nexora-on-primary, #1c1c1b);
+}
+
+.nexora-route-grip:focus-visible .nexora-route-grip-focus {
+  opacity: 1;
+}
+
+.nexora-route-grip-focus {
+  fill: none;
+  stroke: var(--nexora-primary, #ef4e03);
+  stroke-width: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexora-route-grip-body,
+  .nexora-route-grip-line {
+    transition: none;
+  }
+}

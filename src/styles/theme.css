@@ -1,0 +1,221 @@
+/* Nexora F08.3 — Temas (Escuro / Claro / Sistema), Movimento reduzido e Brilho do canvas */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --nexora-bloom-strength: 1;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* Tokens semânticos — Tema claro (Proposta A) */
+  --nexora-primary: #EF4E03;
+  --nexora-on-primary: #1C1C1B;
+  --nexora-background: #F4F3EF;
+  --nexora-surface-low: #ECEAE4;
+  --nexora-surface: #FFFFFF;
+  --nexora-surface-high: #E3E0D8;
+  --nexora-outline: #D2CFC6;
+  --nexora-grid: #C9C6BC;
+  --nexora-edge: #6E6D68;
+  --nexora-selection-frame: #C7521E;
+  --nexora-selection-flash: #EF4E03;
+  --nexora-heading: #191918;
+  --nexora-on-surface: #2B2B29;
+  --nexora-muted: #5F5E59;
+  --nexora-disabled: #8E8D87;
+  --nexora-error: #B42318;
+}
+
+/* ===== Brilho do canvas (bloom) ===== */
+.nexora-board-bloom[data-visible="true"] {
+  opacity: var(--nexora-bloom-strength, 1);
+}
+
+:root[data-reduced-motion="true"] .nexora-board-bloom {
+  display: none;
+}
+
+/* ===== Movimento reduzido via preferência do usuário ===== */
+:root[data-reduced-motion="true"] *,
+:root[data-reduced-motion="true"] *::before,
+:root[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ===== Overrides de superfícies literais no tema claro ===== */
+
+/* Dashboard */
+:root[data-theme="light"] .project-dashboard {
+  background:
+    radial-gradient(ellipse at 82% 16%, rgb(239 78 3 / 5%), transparent 50%),
+    var(--nexora-background);
+}
+
+:root[data-theme="light"] .canvas-preview {
+  background:
+    radial-gradient(circle, var(--nexora-grid) 1px, transparent 1.4px) center / 17px 17px,
+    var(--nexora-background);
+}
+
+:root[data-theme="light"] .canvas-preview__text {
+  color: var(--nexora-muted);
+}
+
+:root[data-theme="light"] .import-project-dialog,
+:root[data-theme="light"] .deletion-settings-dialog {
+  box-shadow:
+    0 1px 2px rgb(25 25 24 / 12%),
+    0 6px 16px rgb(25 25 24 / 12%),
+    0 12px 28px rgb(25 25 24 / 8%);
+}
+
+:root[data-theme="light"] .import-project-dialog::backdrop,
+:root[data-theme="light"] .deletion-settings-dialog::backdrop {
+  background-color: rgb(25 25 24 / 42%);
+}
+
+/* Board & Cartões */
+:root[data-theme="light"] .nexora-card {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 70%),
+    0 1px 2px rgb(25 25 24 / 8%),
+    0 4px 10px rgb(25 25 24 / 6%);
+}
+
+:root[data-theme="light"] .nexora-card:hover {
+  border-color: var(--nexora-edge);
+}
+
+:root[data-theme="light"] .react-flow__node.dragging .nexora-card {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 70%),
+    0 10px 24px rgb(25 25 24 / 18%),
+    0 2px 6px rgb(25 25 24 / 10%);
+}
+
+:root[data-theme="light"] .nexora-free-card:hover {
+  border-color: rgb(25 25 24 / 14%);
+  background: rgb(255 255 255 / 55%);
+}
+
+:root[data-theme="light"] .nexora-free-card[data-selected="true"] {
+  background: rgb(255 255 255 / 78%);
+}
+
+:root[data-theme="light"] .nexora-image-media {
+  background-color: var(--nexora-surface-low);
+}
+
+:root[data-theme="light"] .nexora-group-frame {
+  border-color: rgb(110 109 104 / 42%);
+  background: rgb(110 109 104 / 6%);
+}
+
+:root[data-theme="light"] .nexora-group-corner {
+  border-color: rgb(110 109 104 / 65%);
+}
+
+/* Barras flutuantes, controles do board e toolbar */
+:root[data-theme="light"] .nexora-context-bar,
+:root[data-theme="light"] .nexora-floating-bar,
+:root[data-theme="light"] .nexora-toolbar,
+:root[data-theme="light"] .nexora-toolbar-menu {
+  background-color: rgb(255 255 255 / 96%);
+  border-color: var(--nexora-outline);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 80%),
+    0 1px 3px rgb(25 25 24 / 10%),
+    0 6px 14px rgb(25 25 24 / 8%);
+}
+
+:root[data-theme="light"] .nexora-resize-popover {
+  background-color: rgb(255 255 255 / 98%);
+  border-color: var(--nexora-outline);
+  box-shadow:
+    0 2px 6px rgb(25 25 24 / 12%),
+    0 8px 18px rgb(25 25 24 / 10%);
+}
+
+:root[data-theme="light"] .nexora-toolbar-divider,
+:root[data-theme="light"] .nexora-toolbar-menu-divider {
+  background-color: var(--nexora-outline);
+}
+
+:root[data-theme="light"] .nexora-toolbar-button,
+:root[data-theme="light"] .nexora-toolbar-menuitem {
+  color: var(--nexora-on-surface);
+}
+
+:root[data-theme="light"] .nexora-toolbar-button:hover:not([aria-disabled='true']):not([aria-pressed='true']),
+:root[data-theme="light"] .nexora-toolbar-menuitem:hover:not([aria-disabled='true']) {
+  background-color: var(--nexora-surface-high);
+  color: var(--nexora-heading);
+}
+
+:root[data-theme="light"] .nexora-toolbar-button[aria-disabled='true'],
+:root[data-theme="light"] .nexora-toolbar-menuitem[aria-disabled='true'] {
+  color: var(--nexora-disabled);
+}
+
+/* Painéis do workspace e inspetores */
+:root[data-theme="light"] .nx-ws-bar,
+:root[data-theme="light"] .nx-ws-nav-panel,
+:root[data-theme="light"] .nx-ws-ellipsis-menu,
+:root[data-theme="light"] .nx-node-inspector {
+  box-shadow:
+    0 1px 3px rgb(25 25 24 / 10%),
+    0 6px 16px rgb(25 25 24 / 8%);
+}
+
+:root[data-theme="light"] .nx-rel-inspector,
+:root[data-theme="light"] .nx-rel-dialog {
+  background-color: var(--nexora-surface-low);
+  color: var(--nexora-on-surface);
+  border-color: var(--nexora-outline);
+  box-shadow:
+    0 1px 3px rgb(25 25 24 / 10%),
+    0 6px 16px rgb(25 25 24 / 8%);
+}
+
+:root[data-theme="light"] .nx-rel-header {
+  border-bottom-color: var(--nexora-outline);
+}
+
+:root[data-theme="light"] .nx-rel-title {
+  color: var(--nexora-heading);
+}
+
+:root[data-theme="light"] .nx-rel-subtitle {
+  color: var(--nexora-muted);
+}
+
+:root[data-theme="light"] .nx-rel-icon-btn {
+  color: var(--nexora-on-surface);
+}
+
+:root[data-theme="light"] .nx-rel-icon-btn:hover {
+  background-color: var(--nexora-surface-high);
+  color: var(--nexora-heading);
+}
+
+:root[data-theme="light"] .nx-rel-endpoints,
+:root[data-theme="light"] .nx-rel-input,
+:root[data-theme="light"] .nx-rel-option-btn,
+:root[data-theme="light"] .nx-rel-btn,
+:root[data-theme="light"] .nx-rel-choice {
+  background-color: var(--nexora-surface);
+  border-color: var(--nexora-outline);
+  color: var(--nexora-on-surface);
+}
+
+:root[data-theme="light"] .nx-rel-option-btn:hover,
+:root[data-theme="light"] .nx-rel-btn:hover,
+:root[data-theme="light"] .nx-rel-choice:hover {
+  background-color: var(--nexora-surface-high);
+  color: var(--nexora-heading);
+}

@@ -1,0 +1,174 @@
+.nexora-toolbar-root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  font-family: "Suisse Int'l", "Inter", system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+
+.nexora-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  background-color: rgb(41 41 41 / 96%);
+  border: 1px solid #3A3A39;
+  border-radius: 8px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 5%),
+    0 1px 2px rgb(22 22 22 / 50%),
+    0 4px 5px rgb(22 22 22 / 35%),
+    0 4px 8px rgb(22 22 22 / 5%);
+}
+
+.nexora-toolbar-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background-color: #3A3A39;
+  flex-shrink: 0;
+}
+
+.nexora-toolbar-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background-color: transparent;
+  color: #DCDBDB;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.nexora-toolbar-button:hover:not([aria-disabled='true']):not([aria-pressed='true']) {
+  background-color: #323231;
+  color: #FFFFFF;
+}
+
+.nexora-toolbar-button:active:not([aria-disabled='true']) {
+  transform: translateY(1px);
+}
+
+.nexora-toolbar-button:focus-visible {
+  outline: 2px solid #EF4E03;
+  outline-offset: 3px;
+}
+
+.nexora-toolbar-button[aria-pressed='true'],
+.nexora-toolbar-button[data-active='true'] {
+  background-color: #EF4E03;
+  color: #1C1C1B;
+}
+
+.nexora-toolbar-button[aria-pressed='true']:hover,
+.nexora-toolbar-button[data-active='true']:hover {
+  background-color: #EF4E03;
+  color: #1C1C1B;
+}
+
+.nexora-toolbar-button[aria-disabled='true'] {
+  color: #7C7C7C;
+  cursor: not-allowed;
+}
+
+.nexora-toolbar-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  min-width: 196px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background-color: rgb(41 41 41 / 96%);
+  border: 1px solid #3A3A39;
+  border-radius: 8px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 5%),
+    0 1px 2px rgb(22 22 22 / 50%),
+    0 4px 5px rgb(22 22 22 / 35%),
+    0 4px 8px rgb(22 22 22 / 5%);
+  z-index: 20;
+}
+
+.nexora-toolbar-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background-color: #3A3A39;
+}
+
+.nexora-toolbar-menuitem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background-color: transparent;
+  color: #DCDBDB;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+
+.nexora-toolbar-menuitem:hover:not([aria-disabled='true']) {
+  background-color: #323231;
+  color: #FFFFFF;
+}
+
+.nexora-toolbar-menuitem:focus-visible {
+  outline: 2px solid #EF4E03;
+  outline-offset: -2px;
+}
+
+.nexora-toolbar-menuitem[data-active='true'] {
+  color: #FFFFFF;
+}
+
+.nexora-toolbar-menuitem-indicator {
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 9999px;
+  background-color: #EF4E03;
+  flex-shrink: 0;
+}
+
+.nexora-toolbar-menuitem[aria-disabled='true'] {
+  color: #7C7C7C;
+  cursor: not-allowed;
+}
+
+.nexora-toolbar-menuitem-hint {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: #7C7C7C;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexora-toolbar-button,
+  .nexora-toolbar-menuitem {
+    transition: none;
+  }
+
+  .nexora-toolbar-button:active:not([aria-disabled='true']) {
+    transform: none;
+  }
+}

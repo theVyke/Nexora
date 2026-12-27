@@ -1,0 +1,29 @@
+.nexora-rt-highlight {
+  padding: 0 3px;
+  border-radius: 3px;
+  background-color: rgb(239 78 3 / 24%);
+  color: inherit;
+}
+
+.nexora-rt-h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.nexora-rt-h1 strong,
+.nexora-rt-h2 strong,
+.nexora-rt-h3 strong {
+  font-weight: 700;
+}
+
+.nexora-rt-pre code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+}
+
+.nexora-rt-hr {
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--nexora-outline, #3a3a39);
+}

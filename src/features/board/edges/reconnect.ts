@@ -1,0 +1,105 @@
+import type { CanvasSnapshot, EdgeRecord } from '../../../core/domain/canvas'
+
+export type ReconnectEnd = 'source' | 'target'
+export type SideHandle = 'top' | 'bottom' | 'left' | 'right'
+
+export const SIDE_HANDLES: readonly SideHandle[] = ['top', 'bottom', 'left', 'right'] as const
+
+const VALID_SIDE_HANDLES = new Set<string>(SIDE_HANDLES)
+
+function isValidSideHandle(handle: string): handle is SideHandle {
+  return typeof handle === 'string' && VALID_SIDE_HANDLES.has(handle)
+}
+
+function isNonEmptyId(value: string): boolean {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+export function reconnectEndpoint(
+  snapshot: CanvasSnapshot,
+  edgeId: string,
+  end: 'source' | 'target',
+  nodeId: string,
+  handle: string,
+): CanvasSnapshot {
+  const canvasId = snapshot.canvas.id
+
+  if (end !== 'source' && end !== 'target') {
+    throw new Error('Extremidade da conexão inválida. Use origem ou destino.')
+  }
+
+  if (!isNonEmptyId(edgeId)) {
+    throw new Error('Identificador da conexão inválido.')
+  }
+
+  const edge = snapshot.edges.find((item) => item.id === edgeId)
+  if (!edge) {
+    throw new Error('Conexão não encontrada neste canvas.')
+  }
+  if (edge.canvasId !== canvasId) {
+    throw new Error('A conexão selecionada não pertence a este canvas.')
+  }
+
+  if (!isValidSideHandle(handle)) {
+    throw new Error(
+      'Conector inválido. Escolha um dos lados permitidos: superior, inferior, esquerdo ou direito.',
+    )
+  }
+
+  if (!isNonEmptyId(nodeId)) {
+    throw new Error('Identificador do cartão de destino inválido.')
+  }
+
+  const targetNode = snapshot.nodes.find((node) => node.id === nodeId)
+  if (!targetNode) {
+    throw new Error('Cartão de destino não encontrado neste canvas.')
+  }
+  if (targetNode.canvasId !== canvasId) {
+    throw new Error('O cartão selecionado não pertence a este canvas.')
+  }
+
+  const fixedNodeId = end === 'source' ? edge.target : edge.source
+  const fixedNode = snapshot.nodes.find((node) => node.id === fixedNodeId)
+  if (!fixedNode || fixedNode.canvasId !== canvasId) {
+    throw new Error('A outra extremidade da conexão não pertence a este canvas.')
+  }
+
+  const nextSource = end === 'source' ? nodeId : edge.source
+  const nextTarget = end === 'target' ? nodeId : edge.target
+
+  if (nextSource === nextTarget) {
+    throw new Error('Não é possível conectar um cartão a ele mesmo.')
+  }
+
+  const hasDuplicatePair = snapshot.edges.some(
+    (other) =>
+      other.id !== edge.id &&
+      ((other.source === nextSource && other.target === nextTarget) ||
+        (other.source === nextTarget && other.target === nextSource)),
+  )
+  if (hasDuplicatePair) {
+    throw new Error('Já existe uma conexão entre esses dois cartões.')
+  }
+
+  const isNoOp =
+    end === 'source'
+      ? edge.source === nodeId && edge.sourceHandle === handle
+      : edge.target === nodeId && edge.targetHandle === handle
+
+  if (isNoOp) {
+    return snapshot
+  }
+
+  const updatedEdge: EdgeRecord = {
+    ...edge,
+    ...(end === 'source'
+      ? { source: nodeId, sourceHandle: handle }
+      : { target: nodeId, targetHandle: handle }),
+    updatedAt: Date.now(),
+  }
+
+  return {
+    ...snapshot,
+    edges: snapshot.edges.map((item) => (item.id === edge.id ? updatedEdge : item)),
+  }
+}

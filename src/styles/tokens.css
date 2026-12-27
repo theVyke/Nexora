@@ -1,0 +1,77 @@
+:root {
+  --nexora-cursor-arrow: url("../assets/cursors/arrow.svg") 5 5, default;
+  --nexora-cursor-grab: url("../assets/cursors/grab.svg") 16 17, grab;
+  --nexora-cursor-grabbing: url("../assets/cursors/grabbing.svg") 16 17, grabbing;
+  --nexora-cursor-resize-ew: url("../assets/cursors/resize-horizontal.svg") 16 16, ew-resize;
+  --nexora-cursor-resize-ns: url("../assets/cursors/resize-vertical.svg") 16 16, ns-resize;
+  --nexora-cursor-resize-nwse: url("../assets/cursors/resize-diagonal-nwse.svg") 16 16, nwse-resize;
+  --nexora-cursor-resize-nesw: url("../assets/cursors/resize-diagonal-nesw.svg") 16 16, nesw-resize;
+
+  /* Cores semânticas — DESIGN.md (Proposta A · Tema escuro) */
+  --nexora-primary: #EF4E03;
+  --nexora-on-primary: #1C1C1B;
+  --nexora-background: #1C1C1B;
+  --nexora-surface-low: #20201F;
+  --nexora-surface: #292929;
+  --nexora-surface-high: #323231;
+  --nexora-outline: #3A3A39;
+  --nexora-grid: #3A3A38;
+  --nexora-edge: #878783;
+  --nexora-selection-frame: #B15D36;
+  --nexora-selection-flash: #C76A3D;
+  --nexora-heading: #FFFFFF;
+  --nexora-on-surface: #DCDBDB;
+  --nexora-muted: #ABABA7;
+  --nexora-disabled: #7C7C7C;
+  --nexora-error: #FF9590;
+
+  /* Tipografia */
+  --nexora-font-sans: "Suisse Int'l", "Inter", system-ui, -apple-system, sans-serif;
+  --nexora-font-technical: "Doto", ui-monospace, SFMono-Regular, monospace;
+
+  /* Raios */
+  --nexora-radius-control: 6px;
+  --nexora-radius-card: 6px;
+  --nexora-radius-panel: 8px;
+
+  /* Espaçamento */
+  --nexora-space-xs: 4px;
+  --nexora-space-sm: 8px;
+  --nexora-space-md: 12px;
+  --nexora-space-lg: 16px;
+  --nexora-space-xl: 24px;
+  --nexora-space-xxl: 32px;
+
+  /* Movimento */
+  --nexora-motion-press: 80ms;
+  --nexora-motion-hover: 120ms;
+  --nexora-motion-select: 140ms;
+  --nexora-motion-menu: 160ms;
+  --nexora-motion-toolbar: 180ms;
+  --nexora-motion-semantic-zoom: 220ms;
+  --nexora-motion-panel: 240ms;
+  --nexora-motion-focus-mode: 300ms;
+  --nexora-motion-subcanvas: 400ms;
+
+  /* Mapeamento shadcn/ui */
+  --background: var(--nexora-background);
+  --foreground: var(--nexora-on-surface);
+  --card: var(--nexora-surface);
+  --card-foreground: var(--nexora-on-surface);
+  --popover: var(--nexora-surface);
+  --popover-foreground: var(--nexora-on-surface);
+  --primary: var(--nexora-primary);
+  --primary-foreground: var(--nexora-on-primary);
+  --secondary: var(--nexora-surface-low);
+  --secondary-foreground: var(--nexora-on-surface);
+  --muted: var(--nexora-surface-high);
+  --muted-foreground: var(--nexora-muted);
+  --accent: var(--nexora-surface-high);
+  --accent-foreground: var(--nexora-heading);
+  --destructive: var(--nexora-error);
+  --destructive-foreground: var(--nexora-on-primary);
+  --border: var(--nexora-outline);
+  --input: var(--nexora-outline);
+  --ring: var(--nexora-primary);
+  --radius: var(--nexora-radius-control);
+}

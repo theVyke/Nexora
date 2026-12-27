@@ -1,0 +1,78 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme inline {
+  --font-sans: var(--nexora-font-sans);
+  --font-technical: var(--nexora-font-technical);
+  --color-background: var(--nexora-background);
+  --color-foreground: var(--nexora-on-surface);
+  --color-primary: var(--nexora-primary);
+  --color-primary-foreground: var(--nexora-on-primary);
+  --color-surface-low: var(--nexora-surface-low);
+  --color-surface: var(--nexora-surface);
+  --color-surface-high: var(--nexora-surface-high);
+  --color-outline: var(--nexora-outline);
+  --color-heading: var(--nexora-heading);
+  --color-muted-foreground: var(--nexora-muted);
+  --color-disabled: var(--nexora-disabled);
+  --color-error: var(--nexora-error);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--nexora-background);
+    color: var(--nexora-on-surface);
+    font-family: var(--nexora-font-sans);
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--nexora-primary);
+    outline-offset: 3px;
+  }
+
+  body {
+    cursor: var(--nexora-cursor-arrow);
+  }
+
+  :is(input[type="text"], input[type="search"], textarea, [contenteditable="true"]) {
+    cursor: text;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --nexora-cursor-arrow: default;
+    --nexora-cursor-grab: grab;
+    --nexora-cursor-grabbing: grabbing;
+    --nexora-cursor-resize-ew: ew-resize;
+    --nexora-cursor-resize-ns: ns-resize;
+    --nexora-cursor-resize-nwse: nwse-resize;
+    --nexora-cursor-resize-nesw: nesw-resize;
+  }
+}
+
+.font-technical {
+  font-family: var(--nexora-font-technical);
+  font-variant-numeric: tabular-nums;
+}
+
+.nexora-canvas-grid {
+  background-color: var(--nexora-background);
+  background-image: radial-gradient(circle, var(--nexora-grid) 1.5px, transparent 1.5px);
+  background-size: 24px 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

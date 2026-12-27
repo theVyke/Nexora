@@ -1,0 +1,945 @@
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FocusEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
+import { AlertTriangle, Check, Lock, RotateCcw, Unlock, X } from 'lucide-react'
+import type {
+  ImageNodeRecord,
+  NodeRecord,
+  NodeStyle,
+  RichText,
+  TextNodeRecord,
+} from '../../../core/domain/canvas'
+import {
+  AUTO_DARK_BODY,
+  AUTO_DARK_TITLE,
+  AUTO_LIGHT_BODY,
+  AUTO_LIGHT_TITLE,
+  getUncertainContrastMessage,
+  useTextNodeContrast,
+} from '../contrast'
+import {
+  hasCustomNodeStyle,
+  normalizeHexColor,
+  resolveNodeStyle,
+  type ResolvedNodeStyle,
+} from '../nodeStyle'
+import {
+  computeNumericResize,
+  getResizeLimits,
+  supportsSquareAspectLock,
+} from '../resize'
+import './NodeInspector.css'
+
+type ImageCropMetadata = {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+type ImageNodeDataWithRichCaption = ImageNodeRecord['data'] & {
+  caption?: RichText
+  textExpanded?: boolean
+  crop?: ImageCropMetadata
+}
+
+function hasActiveImageCrop(crop: ImageCropMetadata | undefined): crop is ImageCropMetadata {
+  if (!crop) {
+    return false
+  }
+  if (
+    !Number.isFinite(crop.x) ||
+    !Number.isFinite(crop.y) ||
+    !Number.isFinite(crop.width) ||
+    !Number.isFinite(crop.height)
+  ) {
+    return false
+  }
+  if (crop.width <= 0 || crop.height <= 0) {
+    return false
+  }
+  return !(crop.x <= 0.0005 && crop.y <= 0.0005 && crop.width >= 0.9995 && crop.height >= 0.9995)
+}
+
+export type NodeInspectorProps = {
+  record: NodeRecord
+  onMove?: (position: { x: number; y: number }) => void
+  onApplyProperties: (payload: {
+    title: string
+    width: number
+    height: number
+    changedAxis?: 'width' | 'height'
+  }) => void
+  onUpdateTitle: (title: string) => void
+  onUpdateImage?: (changes: {
+    title?: string
+    description?: string
+    caption?: RichText
+    detailsVisible?: boolean
+    textExpanded?: boolean
+  }) => void
+  onUpdateStyle: (patch: Partial<NodeStyle>) => void
+  onResetStyle: () => void
+  onBorderPreviewChange?: (color: string | null) => void
+  onClose: () => void
+}
+
+const BACKGROUND_SWATCHES: readonly { hex: string; name: string }[] = [
+  { hex: '#292929', name: 'Superfície padrão (#292929)' },
+  { hex: '#20201F', name: 'Grafite escuro (#20201F)' },
+  { hex: '#2C2621', name: 'Âmbar escuro (#2C2621)' },
+  { hex: '#212A2E', name: 'Ardósia marinha (#212A2E)' },
+  { hex: '#242B24', name: 'Musgo escuro (#242B24)' },
+  { hex: '#EF4E03', name: 'Laranja Nexora (#EF4E03)' },
+]
+
+const BORDER_SWATCHES: readonly { hex: string; name: string }[] = [
+  { hex: '#3A3A39', name: 'Borda padrão (#3A3A39)' },
+  { hex: '#878783', name: 'Cinza relação (#878783)' },
+  { hex: '#EF4E03', name: 'Laranja Nexora (#EF4E03)' },
+  { hex: '#DCDBDB', name: 'Claro (#DCDBDB)' },
+  { hex: '#5B7C99', name: 'Azul marinho (#5B7C99)' },
+  { hex: '#6F8F72', name: 'Verde folha (#6F8F72)' },
+]
+
+const TEXT_COLOR_SWATCHES: readonly { hex: string; name: string }[] = [
+  { hex: '#FFFFFF', name: 'Branco (#FFFFFF)' },
+  { hex: '#DCDBDB', name: 'Claro (#DCDBDB)' },
+  { hex: '#191918', name: 'Grafite escuro (#191918)' },
+  { hex: '#F59E0B', name: 'Âmbar (#F59E0B)' },
+  { hex: '#93C5FD', name: 'Azul claro (#93C5FD)' },
+  { hex: '#34D399', name: 'Verde menta (#34D399)' },
+]
+
+const OPACITY_PRESETS = [0, 50, 100] as const
+
+function ColorField({
+  kind,
+  label,
+  pickerLabel,
+  paletteLabel,
+  color,
+  swatches,
+  isAutomatic,
+  autoResetLabel,
+  inputRef,
+  onChange,
+  onResetToAuto,
+  onPreviewChange,
+}: {
+  kind: 'fill' | 'outline' | 'title' | 'body'
+  label: string
+  pickerLabel: string
+  paletteLabel: string
+  color: string
+  swatches: readonly { hex: string; name: string }[]
+  isAutomatic?: boolean
+  autoResetLabel?: string
+  inputRef?: RefObject<HTMLInputElement | null>
+  onChange: (color: string) => void
+  onResetToAuto?: () => void
+  onPreviewChange?: (color: string | null) => void
+}) {
+  const hexId = useId()
+  const [draft, setDraft] = useState(color)
+  const [previewColor, setPreviewColor] = useState<string | null>(null)
+  const baselineRef = useRef<string | null>(null)
+  const onPreviewChangeRef = useRef(onPreviewChange)
+  onPreviewChangeRef.current = onPreviewChange
+
+  const isPreviewMode = Boolean(onPreviewChange)
+  const activeColor = previewColor ?? color
+
+  useEffect(() => {
+    setDraft(color)
+    setPreviewColor(null)
+    baselineRef.current = null
+  }, [color])
+
+  useEffect(() => {
+    return () => {
+      if (baselineRef.current !== null) {
+        baselineRef.current = null
+        onPreviewChangeRef.current?.(null)
+      }
+    }
+  }, [])
+
+  const beginPreview = (initialColor: string) => {
+    if (!onPreviewChange) {
+      return
+    }
+    if (baselineRef.current === null) {
+      baselineRef.current = color
+    }
+    setPreviewColor(initialColor)
+    onPreviewChange(initialColor)
+  }
+
+  const cancelPreview = () => {
+    if (!onPreviewChange) {
+      return
+    }
+    const baseline = baselineRef.current ?? color
+    baselineRef.current = null
+    setPreviewColor(null)
+    setDraft(baseline)
+    onPreviewChange(null)
+  }
+
+  const commitPreview = () => {
+    if (!onPreviewChange) {
+      return
+    }
+    if (baselineRef.current === null && previewColor === null) {
+      const normalized = normalizeHexColor(draft)
+      if (!normalized) {
+        setDraft(color)
+      } else if (normalized !== draft) {
+        setDraft(normalized)
+      }
+      return
+    }
+    const baseline = baselineRef.current ?? color
+    const normalizedDraft = normalizeHexColor(draft)
+    baselineRef.current = null
+    setPreviewColor(null)
+    onPreviewChange(null)
+
+    if (normalizedDraft) {
+      setDraft(normalizedDraft)
+      if (normalizedDraft !== baseline) {
+        onChange(normalizedDraft)
+      }
+    } else {
+      setDraft(baseline)
+    }
+  }
+
+  const updateColor = (raw: string, normalizeDraft: boolean) => {
+    const hex = normalizeHexColor(raw)
+    setDraft(normalizeDraft && hex ? hex : raw)
+
+    if (onPreviewChange) {
+      if (baselineRef.current === null) {
+        baselineRef.current = color
+      }
+      if (hex) {
+        setPreviewColor(hex)
+        onPreviewChange(hex)
+      } else if (previewColor === null) {
+        setPreviewColor(baselineRef.current)
+        onPreviewChange(baselineRef.current)
+      }
+      return
+    }
+
+    if (hex && (hex !== color || isAutomatic)) {
+      onChange(hex)
+    }
+  }
+
+  const handleFieldFocus = () => {
+    if (isPreviewMode && baselineRef.current === null) {
+      beginPreview(color)
+    }
+  }
+
+  const handleFieldBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (!isPreviewMode) {
+      return
+    }
+    const nextFocus = event.relatedTarget as Node | null
+    if (nextFocus && event.currentTarget.contains(nextFocus)) {
+      return
+    }
+    if (nextFocus instanceof HTMLElement && nextFocus.dataset.resetStyle === 'true') {
+      cancelPreview()
+      return
+    }
+    commitPreview()
+  }
+
+  const handleFieldKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!isPreviewMode || event.nativeEvent.isComposing) {
+      return
+    }
+    if (event.key === 'Escape' && (baselineRef.current !== null || previewColor !== null)) {
+      event.preventDefault()
+      event.stopPropagation()
+      cancelPreview()
+      return
+    }
+    if (
+      event.key === 'Enter' &&
+      event.target instanceof HTMLInputElement &&
+      event.target.id === hexId
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      commitPreview()
+    }
+  }
+
+  return (
+    <div
+      className="nx-node-inspector-field"
+      data-color-kind={kind}
+      data-color-mode={isAutomatic === undefined ? undefined : isAutomatic ? 'auto' : 'manual'}
+      data-previewing={previewColor !== null ? 'true' : 'false'}
+      onFocus={handleFieldFocus}
+      onBlur={handleFieldBlur}
+      onKeyDown={handleFieldKeyDown}
+    >
+      <div className="nx-node-inspector-color-head">
+        <label htmlFor={hexId} className="nx-node-inspector-label">{label}</label>
+        {isAutomatic === true && (
+          <span className="nx-node-inspector-auto-badge">Automático</span>
+        )}
+        {isAutomatic === false && onResetToAuto && (
+          <button
+            type="button"
+            className="nx-node-inspector-auto-btn"
+            aria-label={autoResetLabel ?? `Voltar ${label.toLowerCase()} para automático`}
+            title="Voltar para cor automática"
+            onClick={onResetToAuto}
+          >
+            Automático
+          </button>
+        )}
+      </div>
+      <div className="nx-node-inspector-color-row">
+        <div
+          className="nx-node-inspector-color-preview"
+          style={{ '--swatch-color': activeColor } as CSSProperties}
+        >
+          <input
+            type="color"
+            className="nx-node-inspector-color-picker"
+            aria-label={pickerLabel}
+            value={activeColor}
+            onChange={(event) => updateColor(event.target.value.toUpperCase(), true)}
+          />
+        </div>
+        <input
+          ref={inputRef}
+          id={hexId}
+          type="text"
+          className="nx-node-inspector-hex"
+          value={draft}
+          maxLength={7}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => updateColor(event.target.value, false)}
+          onBlur={() => {
+            if (!isPreviewMode) {
+              if (draft.trim().length === 0 && onResetToAuto && isAutomatic === false) {
+                onResetToAuto()
+                return
+              }
+              setDraft(normalizeHexColor(draft) ?? color)
+            }
+          }}
+        />
+        <span className="nx-node-inspector-color-format" aria-hidden="true">HEX</span>
+      </div>
+      <div className="nx-node-inspector-swatches" role="group" aria-label={paletteLabel}>
+        {swatches.map(({ hex, name }) => {
+          const isSelectedSwatch = !isAutomatic && activeColor === hex
+          return (
+            <button
+              key={hex}
+              type="button"
+              className="nx-node-inspector-swatch"
+              style={{ '--swatch-color': hex } as CSSProperties}
+              aria-label={name}
+              aria-pressed={isSelectedSwatch}
+              title={name}
+              onClick={(event) => {
+                if (isPreviewMode && document.activeElement !== event.currentTarget) {
+                  event.currentTarget.focus()
+                }
+                updateColor(hex, true)
+              }}
+            >
+              {isSelectedSwatch && <Check size={10} strokeWidth={2} aria-hidden="true" />}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function TextColorsSection({
+  record,
+  resolved,
+  onUpdateStyle,
+}: {
+  record: TextNodeRecord
+  resolved: ResolvedNodeStyle
+  onUpdateStyle: (patch: Partial<NodeStyle>) => void
+}) {
+  const contrast = useTextNodeContrast(record)
+  const titleInputRef = useRef<HTMLInputElement>(null)
+  const effectiveTitleColor = resolved.isTitleColorManual
+    ? resolved.titleColor
+    : contrast.titleColor
+  const effectiveBodyColor = resolved.isBodyColorManual
+    ? resolved.bodyColor
+    : contrast.bodyColor
+
+  return (
+    <>
+      {contrast.uncertain && (
+        <div
+          className="nx-node-inspector-contrast-alert"
+          role="status"
+          data-testid="inspector-contrast-uncertain"
+        >
+          <div className="nx-node-inspector-contrast-alert-head">
+            <AlertTriangle
+              size={14}
+              strokeWidth={1.75}
+              className="nx-node-inspector-contrast-icon"
+              aria-hidden="true"
+            />
+            <span>Contraste incerto</span>
+          </div>
+          <p className="nx-node-inspector-contrast-message">
+            {getUncertainContrastMessage(contrast.uncertainReason)}
+          </p>
+          <div className="nx-node-inspector-contrast-actions">
+            <button
+              type="button"
+              className="nx-node-inspector-contrast-btn"
+              onClick={() =>
+                onUpdateStyle({
+                  titleColor: AUTO_LIGHT_TITLE,
+                  bodyColor: AUTO_LIGHT_BODY,
+                })
+              }
+            >
+              Texto claro
+            </button>
+            <button
+              type="button"
+              className="nx-node-inspector-contrast-btn"
+              onClick={() =>
+                onUpdateStyle({
+                  titleColor: AUTO_DARK_TITLE,
+                  bodyColor: AUTO_DARK_BODY,
+                })
+              }
+            >
+              Texto escuro
+            </button>
+            <button
+              type="button"
+              className="nx-node-inspector-contrast-btn"
+              onClick={() => {
+                titleInputRef.current?.focus()
+                titleInputRef.current?.select()
+              }}
+            >
+              Ajuste manual
+            </button>
+          </div>
+        </div>
+      )}
+
+      <ColorField
+        kind="title"
+        label="Cor do título"
+        pickerLabel="Seletor visual de cor do título"
+        paletteLabel="Paleta de cor do título"
+        color={effectiveTitleColor}
+        swatches={TEXT_COLOR_SWATCHES}
+        isAutomatic={!resolved.isTitleColorManual}
+        autoResetLabel="Voltar cor do título para automático"
+        inputRef={titleInputRef}
+        onChange={(titleColor) => onUpdateStyle({ titleColor })}
+        onResetToAuto={() => onUpdateStyle({ titleColor: undefined })}
+      />
+
+      <ColorField
+        kind="body"
+        label="Cor do corpo"
+        pickerLabel="Seletor visual de cor do corpo"
+        paletteLabel="Paleta de cor do corpo"
+        color={effectiveBodyColor}
+        swatches={TEXT_COLOR_SWATCHES}
+        isAutomatic={!resolved.isBodyColorManual}
+        autoResetLabel="Voltar cor do corpo para automático"
+        onChange={(bodyColor) => onUpdateStyle({ bodyColor })}
+        onResetToAuto={() => onUpdateStyle({ bodyColor: undefined })}
+      />
+    </>
+  )
+}
+
+function getNodeKindLabel(record: NodeRecord): string {
+  switch (record.type) {
+    case 'text':
+      return record.data.presentation === 'free' ? 'Texto livre' : 'Nota'
+    case 'image':
+      return 'Imagem'
+    case 'shape':
+      if (record.data.kind === 'triangle') {
+        return 'Triângulo'
+      }
+      if (record.data.kind === 'circle') {
+        return Math.round(record.width) === Math.round(record.height) ? 'Círculo' : 'Elipse'
+      }
+      return 'Retângulo'
+    case 'subcanvas':
+      return 'Subcanvas'
+    case 'reference':
+      return 'Referência'
+  }
+}
+
+export function NodeInspector({
+  record,
+  onApplyProperties,
+  onMove,
+  onUpdateTitle,
+  onUpdateImage,
+  onUpdateStyle,
+  onResetStyle,
+  onBorderPreviewChange,
+  onClose,
+}: NodeInspectorProps) {
+  const headingId = useId()
+  const titleId = useId()
+  const detailsToggleId = useId()
+  const textExpandedToggleId = useId()
+  const widthId = useId()
+  const heightId = useId()
+  const opacityId = useId()
+
+  const imageData =
+    record.type === 'image' ? (record.data as ImageNodeDataWithRichCaption) : null
+  const activeCrop = imageData && hasActiveImageCrop(imageData.crop) ? imageData.crop : null
+
+  const limits = getResizeLimits(record)
+  const canLockSquare = supportsSquareAspectLock(record)
+  const [lockSquare, setLockSquare] = useState(false)
+  const isProportionalEdit = limits.proportional || (canLockSquare && lockSquare)
+  const resolved = resolveNodeStyle(record)
+  const opacityPercent = Math.round(resolved.fillOpacity * 100)
+  const aspectRatio =
+    canLockSquare && lockSquare
+      ? 1
+      : (limits.aspectRatio ?? (record.height > 0 ? record.width / record.height : 1))
+  const canReset = hasCustomNodeStyle(record)
+  const allowsEmptyTitle = record.type === 'text' || record.type === 'shape'
+
+  const [titleDraft, setTitleDraft] = useState(record.data.title)
+  const [widthDraft, setWidthDraft] = useState(() => String(Math.round(record.width)))
+  const [heightDraft, setHeightDraft] = useState(() => String(Math.round(record.height)))
+  const [changedAxis, setChangedAxis] = useState<'width' | 'height'>('width')
+
+  useEffect(() => {
+    setLockSquare(false)
+  }, [record.id])
+
+  useEffect(() => {
+    setTitleDraft(record.data.title)
+  }, [record.id, record.data.title])
+
+  useEffect(() => {
+    setWidthDraft(String(Math.round(record.width)))
+    setHeightDraft(String(Math.round(record.height)))
+    setChangedAxis('width')
+  }, [record.id, record.width, record.height])
+
+  const handlePanelKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      event.stopPropagation()
+      onClose()
+      return
+    }
+    event.stopPropagation()
+  }
+
+  const handleTitleBlur = () => {
+    const trimmed = titleDraft.trim()
+    if (!allowsEmptyTitle && trimmed.length === 0) {
+      setTitleDraft(record.data.title)
+      return
+    }
+    if (trimmed !== record.data.title) {
+      onUpdateTitle(trimmed)
+    }
+  }
+
+  const handleWidthChange = (value: string) => {
+    setWidthDraft(value)
+    setChangedAxis('width')
+    if (isProportionalEdit) {
+      const parsed = Number(value)
+      if (Number.isFinite(parsed) && parsed > 0) {
+        setHeightDraft(String(Math.round(parsed / aspectRatio)))
+      }
+    }
+  }
+
+  const handleHeightChange = (value: string) => {
+    setHeightDraft(value)
+    setChangedAxis('height')
+    if (isProportionalEdit) {
+      const parsed = Number(value)
+      if (Number.isFinite(parsed) && parsed > 0) {
+        setWidthDraft(String(Math.round(parsed * aspectRatio)))
+      }
+    }
+  }
+
+  const handleToggleLockSquare = () => {
+    if (!canLockSquare) {
+      return
+    }
+    const nextLocked = !lockSquare
+    setLockSquare(nextLocked)
+    if (nextLocked) {
+      const parsedWidth = Number(widthDraft)
+      const parsedHeight = Number(heightDraft)
+      const baseValue =
+        changedAxis === 'height'
+          ? Number.isFinite(parsedHeight) && parsedHeight > 0
+            ? parsedHeight
+            : record.height
+          : Number.isFinite(parsedWidth) && parsedWidth > 0
+            ? parsedWidth
+            : record.width
+      const synced = String(Math.max(limits.minWidth, limits.minHeight, Math.round(baseValue)))
+      setWidthDraft(synced)
+      setHeightDraft(synced)
+    }
+  }
+
+  const handleApplyForm = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+
+    const trimmedTitle = titleDraft.trim()
+    const nextTitle =
+      !allowsEmptyTitle && trimmedTitle.length === 0 ? record.data.title : trimmedTitle
+    if (nextTitle !== titleDraft) {
+      setTitleDraft(nextTitle)
+    }
+
+    const parsedWidth = Number(widthDraft)
+    const parsedHeight = Number(heightDraft)
+    const rawWidth = Number.isFinite(parsedWidth) && parsedWidth > 0 ? parsedWidth : record.width
+    const rawHeight =
+      Number.isFinite(parsedHeight) && parsedHeight > 0 ? parsedHeight : record.height
+    const resolvedSize =
+      canLockSquare && lockSquare
+        ? computeNumericResize({
+            node: record,
+            requestedWidth: rawWidth,
+            requestedHeight: rawHeight,
+            changedAxis,
+            lockSquare: true,
+          })
+        : { width: rawWidth, height: rawHeight }
+    const nextWidth = resolvedSize.width
+    const nextHeight = resolvedSize.height
+
+    onApplyProperties({
+      title: nextTitle,
+      width: nextWidth,
+      height: nextHeight,
+      changedAxis,
+    })
+  }
+
+  const handleOpacityPercentChange = (percent: number) => {
+    const clamped = Math.min(100, Math.max(0, Math.round(percent)))
+    onUpdateStyle({ fillOpacity: clamped / 100 })
+  }
+
+  return (
+    <aside
+      className="nx-node-inspector"
+      aria-labelledby={headingId}
+      onKeyDown={handlePanelKeyDown}
+    >
+      <header className="nx-node-inspector-header">
+        <div className="nx-node-inspector-title-group">
+          <h2 id={headingId} className="nx-node-inspector-title">
+            Propriedades
+          </h2>
+          <p className="nx-node-inspector-subtitle">{getNodeKindLabel(record)}</p>
+        </div>
+        <button
+          type="button"
+          className="nx-node-inspector-icon-btn"
+          aria-label="Fechar painel"
+          title="Fechar painel"
+          onClick={onClose}
+        >
+          <X size={18} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      </header>
+
+      <form className="nx-node-inspector-form" onSubmit={handleApplyForm}>
+        {record.type !== 'image' && <div className="nx-node-inspector-field">
+          <label htmlFor={titleId} className="nx-node-inspector-label">
+            {record.type === 'shape' ? 'Nome de indexação' : 'Título'}
+          </label>
+          <input
+            id={titleId}
+            type="text"
+            className="nx-node-inspector-input"
+            value={titleDraft}
+            placeholder={
+              record.type === 'text'
+                ? 'Nota sem título'
+                : record.type === 'shape'
+                  ? 'Nome oculto para busca'
+                  : 'Título do cartão'
+            }
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onBlur={handleTitleBlur}
+          />
+        </div>}
+
+        <div className="nx-node-inspector-dimensions">
+          <div className="nx-node-inspector-field">
+            <label htmlFor={widthId} className="nx-node-inspector-label">
+              Largura
+            </label>
+            <input
+              id={widthId}
+              type="number"
+              min={limits.minWidth}
+              step={1}
+              inputMode="numeric"
+              className="nx-node-inspector-input nx-node-inspector-number"
+              value={widthDraft}
+              onChange={(event) => handleWidthChange(event.target.value)}
+            />
+          </div>
+
+          <div className="nx-node-inspector-field">
+            <label htmlFor={heightId} className="nx-node-inspector-label">
+              Altura
+            </label>
+            <input
+              id={heightId}
+              type="number"
+              min={limits.minHeight}
+              step={1}
+              inputMode="numeric"
+              className="nx-node-inspector-input nx-node-inspector-number"
+              value={heightDraft}
+              onChange={(event) => handleHeightChange(event.target.value)}
+            />
+          </div>
+        </div>
+
+        {onMove && (
+          <details className="nx-node-move">
+            <summary>Mover sem arrastar</summary>
+            <div role="group" aria-label="Mover cartão em passos de 10 pixels">
+              {([
+                ['Esquerda', '←', -10, 0], ['Cima', '↑', 0, -10],
+                ['Baixo', '↓', 0, 10], ['Direita', '→', 10, 0],
+              ] as const).map(([label, icon, dx, dy]) => (
+                <button key={label} type="button" aria-label={label}
+                  onClick={() => onMove({ x: record.position.x + dx, y: record.position.y + dy })}>
+                  {icon}
+                </button>
+              ))}
+            </div>
+            <span className="nx-node-inspector-hint" role="status">
+              X {Math.round(record.position.x)} · Y {Math.round(record.position.y)}
+            </span>
+          </details>
+        )}
+
+        {canLockSquare && (
+          <div className="nx-node-inspector-lock-row">
+            <button
+              type="button"
+              className="nx-node-inspector-lock-btn"
+              aria-pressed={lockSquare}
+              data-testid="inspector-lock-square"
+              title="Travar proporção 1:1 durante esta edição para obter um círculo"
+              onClick={handleToggleLockSquare}
+            >
+              {lockSquare ? (
+                <Lock size={14} strokeWidth={1.5} aria-hidden="true" />
+              ) : (
+                <Unlock size={14} strokeWidth={1.5} aria-hidden="true" />
+              )}
+              <span>Proporção 1:1 (círculo)</span>
+            </button>
+            <p className="nx-node-inspector-hint">
+              {lockSquare
+                ? 'Trava ativa apenas nesta edição: largura e altura iguais.'
+                : 'Eixos livres para elipse. Ative 1:1 para manter formato de círculo.'}
+            </p>
+          </div>
+        )}
+
+        {limits.proportional && (
+          <p className="nx-node-inspector-hint">
+            A proporção da imagem é preservada.
+          </p>
+        )}
+
+        {record.type === 'image' &&
+          typeof record.data.pixelWidth === 'number' &&
+          record.data.pixelWidth > 0 &&
+          typeof record.data.pixelHeight === 'number' &&
+          record.data.pixelHeight > 0 && (
+            <p className="nx-node-inspector-hint">
+              Original: {Math.round(record.data.pixelWidth)} × {Math.round(record.data.pixelHeight)} px
+              {activeCrop
+                ? ` · Recorte: ${Math.round(record.data.pixelWidth * activeCrop.width)} × ${Math.round(record.data.pixelHeight * activeCrop.height)} px`
+                : ''}
+            </p>
+          )}
+
+        {record.type === 'image' && onUpdateImage && (
+          <>
+            <label htmlFor={detailsToggleId} className="nx-node-inspector-checkbox">
+              <input
+                id={detailsToggleId}
+                type="checkbox"
+                checked={record.data.detailsVisible !== false}
+                onChange={(event) =>
+                  onUpdateImage({ detailsVisible: event.target.checked })
+                }
+              />
+              <span>Mostrar detalhes no cartão</span>
+            </label>
+
+            {record.data.detailsVisible !== false && imageData && (
+              <label htmlFor={textExpandedToggleId} className="nx-node-inspector-checkbox">
+                <input
+                  id={textExpandedToggleId}
+                  type="checkbox"
+                  checked={Boolean(imageData.textExpanded)}
+                  onChange={(event) =>
+                    onUpdateImage({ textExpanded: event.target.checked })
+                  }
+                />
+                <span>Manter texto expandido</span>
+              </label>
+            )}
+          </>
+        )}
+
+        <button type="submit" className="nx-node-inspector-btn nx-node-inspector-btn-primary">
+          Aplicar
+        </button>
+      </form>
+
+      <div className="nx-node-inspector-divider" role="separator" />
+
+      <div className="nx-node-inspector-colors">
+        <ColorField
+          kind="fill"
+          label="Fundo"
+          pickerLabel="Seletor visual de preenchimento"
+          paletteLabel="Paleta de preenchimento"
+          color={resolved.backgroundColor}
+          swatches={BACKGROUND_SWATCHES}
+          onChange={(backgroundColor) => onUpdateStyle({ backgroundColor })}
+        />
+        <ColorField
+          kind="outline"
+          label="Contorno"
+          pickerLabel="Seletor visual de borda"
+          paletteLabel="Paleta de borda"
+          color={resolved.borderColor}
+          swatches={BORDER_SWATCHES}
+          onChange={(borderColor) => onUpdateStyle({ borderColor })}
+          onPreviewChange={onBorderPreviewChange}
+        />
+        {record.type === 'text' ? (
+          <TextColorsSection
+            record={record}
+            resolved={resolved}
+            onUpdateStyle={onUpdateStyle}
+          />
+        ) : (
+          <ColorField
+            kind="title"
+            label="Cor do título"
+            pickerLabel="Seletor visual de cor do título"
+            paletteLabel="Paleta de cor do título"
+            color={resolved.titleColor}
+            swatches={TEXT_COLOR_SWATCHES}
+            isAutomatic={!resolved.isTitleColorManual}
+            autoResetLabel="Voltar cor do título para automático"
+            onChange={(titleColor) => onUpdateStyle({ titleColor })}
+            onResetToAuto={() => onUpdateStyle({ titleColor: undefined })}
+          />
+        )}
+      </div>
+
+      <div className="nx-node-inspector-field">
+        <div className="nx-node-inspector-opacity-head">
+          <label htmlFor={opacityId} className="nx-node-inspector-label">
+            Opacidade do preenchimento
+          </label>
+          <output aria-hidden="true" className="nx-node-inspector-opacity-value">
+            {opacityPercent}%
+          </output>
+        </div>
+        <input
+          id={opacityId}
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          className="nx-node-inspector-range"
+          value={opacityPercent}
+          aria-valuetext={`${opacityPercent}%`}
+          onChange={(event) => handleOpacityPercentChange(Number(event.target.value))}
+        />
+        <div className="nx-node-inspector-presets" role="group" aria-label="Atalhos de opacidade">
+          {OPACITY_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className="nx-node-inspector-preset-btn"
+              aria-pressed={opacityPercent === preset}
+              onClick={() => handleOpacityPercentChange(preset)}
+            >
+              {preset}%
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="nx-node-inspector-divider" role="separator" />
+
+      <button
+        type="button"
+        className="nx-node-inspector-btn"
+        data-reset-style="true"
+        disabled={!canReset}
+        onClick={onResetStyle}
+      >
+        <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
+        <span>Restaurar padrão</span>
+      </button>
+    </aside>
+  )
+}

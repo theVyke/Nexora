@@ -1,0 +1,17 @@
+node_modules
+dist
+dist-ssr
+*.local
+playwright-report
+test-results
+.vite
+coverage
+/.c5-lab/
+/prototype
+/release/
+/distribution/private/
+AGENTS.md
+DESIGN.md
+
+# Arquivos locais de exploração e renderização da identidade visual
+/docs/

@@ -1,0 +1,160 @@
+.nx-image-zoom-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background-color: rgb(14 14 13 / 82%);
+  backdrop-filter: blur(4px);
+}
+
+.nx-image-zoom-dialog {
+  display: flex;
+  flex-direction: column;
+  max-width: min(92vw, 1240px);
+  max-height: 90vh;
+  min-width: min(320px, 92vw);
+  border-radius: var(--nexora-radius-panel, 8px);
+  background-color: var(--nexora-surface-low, #20201f);
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 5%),
+    0 20px 56px rgb(6 6 6 / 75%);
+  overflow: hidden;
+  color: var(--nexora-on-surface, #dcdbdb);
+  font-family: var(--nexora-font-sans, "Suisse Int'l", "Inter", system-ui, sans-serif);
+  --zoom-stage-max-h: calc(90vh - 110px);
+}
+
+.nx-image-zoom-dialog[data-has-footer='true'] {
+  --zoom-stage-max-h: calc(90vh - 220px);
+}
+
+.nx-image-zoom-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--nexora-outline, #3a3a39);
+  background-color: var(--nexora-surface, #292929);
+}
+
+.nx-image-zoom-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nx-image-zoom-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 21px;
+  color: var(--nexora-heading, #ffffff);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nx-image-zoom-dimensions {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--nexora-muted, #ababa7);
+}
+
+.nx-image-zoom-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--nexora-radius-control, 6px);
+  background: transparent;
+  color: var(--nexora-on-surface, #dcdbdb);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--nexora-motion-hover, 120ms) ease-out,
+    color var(--nexora-motion-hover, 120ms) ease-out;
+}
+
+.nx-image-zoom-close:hover {
+  background-color: var(--nexora-surface-high, #323231);
+  color: var(--nexora-heading, #ffffff);
+}
+
+.nx-image-zoom-close:focus-visible {
+  outline: 2px solid var(--nexora-primary, #ef4e03);
+  outline-offset: 2px;
+}
+
+.nx-image-zoom-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: #161615;
+  overflow: auto;
+}
+
+.nx-image-zoom-img {
+  display: block;
+  max-width: 100%;
+  max-height: var(--zoom-stage-max-h);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.nx-image-zoom-crop-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px;
+  aspect-ratio: var(--zoom-crop-ratio, 1);
+  width: min(100%, min(88vw, calc(var(--zoom-stage-max-h) * var(--zoom-crop-ratio, 1))));
+  max-height: var(--zoom-stage-max-h);
+  flex-shrink: 0;
+}
+
+.nx-image-zoom-crop-img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  max-height: none;
+  user-select: none;
+}
+
+.nx-image-zoom-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--nexora-outline, #3a3a39);
+  background-color: var(--nexora-surface, #292929);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.nx-image-zoom-rich {
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--nexora-on-surface, #dcdbdb);
+}
+
+.nx-image-zoom-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--nexora-on-surface, #dcdbdb);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

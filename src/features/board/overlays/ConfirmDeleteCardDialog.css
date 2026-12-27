@@ -1,0 +1,57 @@
+.nexora-dialog-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -6px 0 20px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--nexora-muted, #ababa7);
+  cursor: pointer;
+  user-select: none;
+}
+
+.nexora-dialog-checkbox-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--nexora-primary, #ef4e03);
+  cursor: pointer;
+}
+
+.nexora-dialog-checkbox-row input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--nexora-primary, #ef4e03);
+  outline-offset: 2px;
+}
+
+.nexora-dialog-checkbox-row:hover {
+  color: var(--nexora-on-surface, #dcdbdb);
+}
+.nexora-delete-subcanvas-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--nexora-on-surface, #dcdbdb);
+  font-size: 13px;
+}
+
+.nexora-delete-subcanvas-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 18px;
+  padding: 10px 12px;
+  border: 1px solid #454545;
+  border-radius: 8px;
+  outline: none;
+  background: #292929;
+  color: #f1f0ef;
+  font: inherit;
+}
+
+.nexora-delete-subcanvas-input:focus {
+  border-color: var(--nexora-primary, #ef4e03);
+}
+
+.nexora-delete-subcanvas-error {
+  margin: -6px 0 16px;
+  color: #ff9a92;
+  font-size: 13px;
+}

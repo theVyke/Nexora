@@ -1,0 +1,141 @@
+/* Nexora C2 M06 — Contraste automático de texto e indicador de contraste incerto */
+
+.nexora-note-card[data-contrast-tone] .nexora-note-title,
+.nexora-free-card[data-contrast-tone] .nexora-free-title {
+  color: var(--nx-auto-title, var(--nexora-heading, #ffffff));
+}
+
+.nexora-note-card[data-contrast-tone] .nexora-note-body,
+.nexora-free-card[data-contrast-tone] .nexora-free-body {
+  color: var(--nx-auto-body, var(--nexora-on-surface, #dcdbdb));
+}
+
+/* Legibilidade de elementos auxiliares quando o contraste automático escolhe texto escuro (fundo claro) */
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="dark"] .nexora-note-header {
+  border-bottom-color: rgb(25 25 24 / 16%);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="dark"] .nexora-note-placeholder {
+  color: rgb(25 25 24 / 58%);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="dark"] .nexora-rt-quote {
+  color: rgb(25 25 24 / 76%);
+  border-left-color: rgb(25 25 24 / 28%);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="dark"] .nexora-rt-code {
+  background: rgb(25 25 24 / 10%);
+  color: var(--nx-auto-body, #191918);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="dark"] .nexora-rt-pre {
+  background: rgb(25 25 24 / 8%);
+  color: var(--nx-auto-body, #191918);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="dark"] .nexora-rt-link {
+  color: #b83a00;
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="dark"] .nexora-rt-highlight {
+  background-color: rgb(239 78 3 / 22%);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="dark"] .nexora-rt-hr {
+  border-top-color: rgb(25 25 24 / 18%);
+}
+
+/* Legibilidade de elementos auxiliares quando o contraste automático escolhe texto claro (fundo escuro) */
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="light"] .nexora-note-header {
+  border-bottom-color: rgb(255 255 255 / 14%);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="light"] .nexora-note-placeholder {
+  color: rgb(255 255 255 / 56%);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="light"] .nexora-rt-quote {
+  color: rgb(255 255 255 / 74%);
+  border-left-color: rgb(255 255 255 / 26%);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="light"] .nexora-rt-code {
+  background: rgb(255 255 255 / 12%);
+  color: var(--nx-auto-body, #dcdbdb);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="light"] .nexora-rt-pre {
+  background: rgb(0 0 0 / 28%);
+  color: var(--nx-auto-body, #dcdbdb);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="light"] .nexora-rt-link {
+  color: #ff8c52;
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="light"] .nexora-rt-highlight {
+  background-color: rgb(239 78 3 / 30%);
+}
+
+:is(.nexora-note-card, .nexora-free-card)[data-contrast-tone="light"] .nexora-rt-hr {
+  border-top-color: rgb(255 255 255 / 16%);
+}
+
+/* ===== Indicador de contraste incerto (superfícies heterogêneas) ===== */
+.nx-contrast-uncertain {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid rgb(239 78 3 / 65%);
+  background-color: rgb(28 28 27 / 92%);
+  color: #ffffff;
+  font-family: var(--nexora-font-sans, "Suisse Int'l", "Inter", system-ui, sans-serif);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+  transition:
+    background-color var(--nexora-motion-hover, 120ms) ease-out,
+    border-color var(--nexora-motion-hover, 120ms) ease-out;
+}
+
+.nx-contrast-uncertain:hover {
+  background-color: #323231;
+  border-color: var(--nexora-primary, #ef4e03);
+}
+
+.nx-contrast-uncertain:focus-visible {
+  outline: 2px solid var(--nexora-primary, #ef4e03);
+  outline-offset: 2px;
+}
+
+.nx-contrast-uncertain-icon {
+  flex: none;
+  color: #ff9c66;
+}
+
+.nx-contrast-uncertain-label {
+  display: none;
+  white-space: nowrap;
+}
+
+.nx-contrast-uncertain:hover .nx-contrast-uncertain-label,
+.nx-contrast-uncertain:focus-visible .nx-contrast-uncertain-label,
+:is(.nexora-note-card, .nexora-free-card)[data-selected="true"] .nx-contrast-uncertain-label {
+  display: inline;
+}
+
+:root[data-theme="light"] .nx-contrast-uncertain {
+  background-color: rgb(25 25 24 / 92%);
+  color: #ffffff;
+  border-color: rgb(239 78 3 / 75%);
+}

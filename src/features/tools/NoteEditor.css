@@ -1,0 +1,448 @@
+.nexora-draft-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--nexora-muted);
+}
+
+.nexora-draft-actions button {
+  min-height: 32px;
+  min-width: 36px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--nexora-outline);
+  color: var(--nexora-heading);
+  background: var(--nexora-surface);
+  cursor: pointer;
+}
+.nexora-draft-actions button:hover { background: var(--nexora-surface-high); }
+
+.nexora-note-editor {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--nexora-font-sans, "Suisse Int'l", "Inter", system-ui, -apple-system, sans-serif);
+  color: var(--nexora-on-surface, #dcdbdb);
+}
+
+.nexora-note-editor-formatbar {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: min(440px, max(100%, 340px));
+  padding: 4px;
+  background-color: var(--nexora-surface, rgb(41 41 41 / 96%));
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 5%),
+    0 1px 2px rgb(22 22 22 / 50%),
+    0 4px 5px rgb(22 22 22 / 35%),
+    0 4px 8px rgb(22 22 22 / 5%);
+  z-index: 20;
+}
+
+.nexora-note-editor-alignment-icon {
+  display: inline-flex;
+}
+
+.nexora-note-editor-alignment-icon[data-flash="true"] {
+  animation: nexora-note-alignment-flash 280ms ease-out;
+}
+
+@keyframes nexora-note-alignment-flash {
+  0% {
+    color: var(--nexora-primary, #ef4e03);
+    transform: scale(1.2);
+  }
+  100% {
+    color: inherit;
+    transform: scale(1);
+  }
+}
+
+.nexora-note-editor-formatsep {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background-color: var(--nexora-outline, #3a3a39);
+}
+
+.nexora-note-editor-formatbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--nexora-on-surface, #dcdbdb);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.nexora-note-editor-formatbtn-text {
+  padding: 0 7px;
+  letter-spacing: 0.02em;
+}
+
+.nexora-note-editor-formatbtn:hover:not(:disabled):not([aria-pressed='true']) {
+  background-color: var(--nexora-surface-high, #323231);
+  color: var(--nexora-heading, #ffffff);
+}
+
+.nexora-note-editor-formatbtn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.nexora-note-editor-formatbtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.nexora-note-editor-formatbtn:focus-visible {
+  outline: 2px solid var(--nexora-primary, #ef4e03);
+  outline-offset: 2px;
+}
+
+.nexora-note-editor-formatbtn[aria-pressed='true'] {
+  background-color: var(--nexora-primary, #ef4e03);
+  color: var(--nexora-on-primary, #1c1c1b);
+}
+
+.nexora-note-editor-formatbtn[aria-pressed='true']:hover:not(:disabled) {
+  background-color: var(--nexora-primary, #ef4e03);
+  color: var(--nexora-on-primary, #1c1c1b);
+}
+
+.nexora-note-editor-card {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 16px;
+  background-color: var(--nexora-surface, #292929);
+  border: 1px solid var(--nexora-primary, #ef4e03);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 5%),
+    0 1px 2px rgb(22 22 22 / 50%),
+    0 4px 5px rgb(22 22 22 / 35%),
+    0 4px 8px rgb(22 22 22 / 5%);
+}
+
+.nexora-note-editor-title {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background-color: transparent;
+  color: var(--nx-auto-title, var(--nexora-heading, #ffffff));
+  caret-color: var(--nexora-primary, #ef4e03);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+  outline: none;
+}
+
+.nexora-note-editor-title:focus-visible,
+.nexora-note-editor-body-wrap .ProseMirror:focus-visible {
+  outline: 2px solid var(--nexora-primary);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.nexora-note-editor-title::placeholder {
+  color: var(--nexora-disabled, #7c7c7c);
+}
+
+.nexora-image-editor .nexora-note-editor-title {
+  font-weight: 400;
+}
+
+.nexora-note-editor-divider {
+  height: 1px;
+  margin: 10px 0;
+  background-color: var(--nexora-outline, #3a3a39);
+}
+
+.nexora-note-editor-linkbar {
+  margin-bottom: 10px;
+  padding: 8px;
+  border-radius: 6px;
+  background-color: var(--nexora-surface-low, #20201f);
+  border: 1px solid var(--nexora-outline, #3a3a39);
+}
+
+.nexora-note-editor-linkrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.nexora-note-editor-linkinput {
+  flex: 1 1 150px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  background-color: var(--nexora-background, #1c1c1b);
+  color: var(--nexora-heading, #ffffff);
+  caret-color: var(--nexora-primary, #ef4e03);
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.nexora-note-editor-linkinput:focus {
+  border-color: var(--nexora-primary, #ef4e03);
+}
+
+.nexora-note-editor-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--nexora-error, #f87171);
+}
+
+.nexora-note-editor-markdown-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nexora-note-editor-markdown {
+  width: 100%;
+  min-height: 112px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  background-color: var(--nexora-surface-low, #20201f);
+  color: var(--nexora-on-surface, #dcdbdb);
+  caret-color: var(--nexora-primary, #ef4e03);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 19px;
+  resize: vertical;
+  outline: none;
+}
+
+.nexora-note-editor-markdown:focus {
+  border-color: var(--nexora-primary, #ef4e03);
+}
+
+.nexora-note-editor-markdown-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.nexora-note-editor-actionbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  background-color: var(--nexora-surface-high, #323231);
+  color: var(--nexora-on-surface, #dcdbdb);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+
+.nexora-note-editor-actionbtn:hover {
+  background-color: var(--nexora-surface, #292929);
+  color: var(--nexora-heading, #ffffff);
+}
+
+.nexora-note-editor-actionbtn:focus-visible {
+  outline: 2px solid var(--nexora-primary, #ef4e03);
+  outline-offset: 2px;
+}
+
+.nexora-note-editor-actionbtn-primary {
+  border-color: var(--nexora-primary, #ef4e03);
+  background-color: var(--nexora-primary, #ef4e03);
+  color: var(--nexora-on-primary, #1c1c1b);
+}
+
+.nexora-note-editor-actionbtn-primary:hover {
+  background-color: var(--nexora-primary, #ef4e03);
+  color: var(--nexora-on-primary, #1c1c1b);
+  filter: brightness(1.06);
+}
+
+.nexora-note-editor-body-wrap {
+  position: relative;
+  min-height: 64px;
+  color: var(--nx-auto-body, var(--nexora-on-surface, #dcdbdb));
+}
+
+.nexora-note-editor-placeholder {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  color: var(--nexora-muted, #ababa7);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 21px;
+}
+
+.nexora-note-editor-content {
+  min-height: 64px;
+  color: inherit;
+  caret-color: var(--nexora-primary, #ef4e03);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 21px;
+  outline: none;
+  word-break: break-word;
+}
+
+.nexora-note-editor-content p {
+  margin: 0 0 6px;
+}
+
+.nexora-note-editor-content p:last-child {
+  margin-bottom: 0;
+}
+
+.nexora-note-editor-content h1 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 22px;
+}
+
+.nexora-note-editor-content h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 21px;
+}
+
+.nexora-note-editor-content h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.nexora-note-editor-content strong {
+  font-weight: 600;
+}
+
+.nexora-note-editor-content mark,
+.nexora-note-highlight {
+  padding: 0 3px;
+  border-radius: 3px;
+  background-color: rgb(239 78 3 / 24%);
+  color: inherit;
+}
+
+.nexora-note-editor-content a,
+.nexora-note-link {
+  color: var(--nexora-primary, #ef4e03);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.nexora-note-editor-content code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background-color: var(--nexora-surface-high, #323231);
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.nexora-note-editor-content pre {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background-color: var(--nexora-surface-low, #20201f);
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  overflow-x: auto;
+}
+
+.nexora-note-editor-content pre code {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+  white-space: pre;
+}
+
+.nexora-note-editor-content ul,
+.nexora-note-editor-content ol {
+  margin: 0 0 6px;
+  padding-inline-start: 24px;
+}
+
+.nexora-note-editor-content ul {
+  list-style-type: disc;
+}
+
+.nexora-note-editor-content ol {
+  list-style-type: decimal;
+}
+
+.nexora-note-editor-content blockquote {
+  margin: 0 0 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--nexora-primary, #ef4e03);
+  color: var(--nexora-muted, #ababa7);
+}
+
+.nexora-note-editor-content hr {
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--nexora-outline, #3a3a39);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexora-note-editor-alignment-icon[data-flash="true"] {
+    animation: none;
+  }
+
+  .nexora-note-editor-formatbtn,
+  .nexora-note-editor-actionbtn {
+    transition: none;
+  }
+
+  .nexora-note-editor-formatbtn:active:not(:disabled) {
+    transform: none;
+  }
+}

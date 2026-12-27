@@ -1,0 +1,6 @@
+Nexora para Windows 10/11
+Extraia todo o ZIP em uma pasta onde você possa gravar. Abra Nexora.exe e deixe a janela em execução. Para criar um atalho, clique com o botão direito em Nexora.exe e escolha Enviar para > Área de trabalho.
+
+Use sempre http://127.0.0.1:4174 no mesmo navegador e perfil. Um perfil diferente ou outra porta abre outra coleção. Os projetos ficam no navegador. O programa não recupera dados apagados pelo navegador. Exporte um JSON de cada projeto importante antes de atualizar.
+
+Em Configurações > Sobre, procure versões online ou selecione o arquivo .nxupdate. Feche as outras abas do Nexora antes de confirmar. Se precisar voltar, feche as abas e use Restaurar versão anterior no iniciador. Não substitua os arquivos manualmente enquanto ele estiver aberto.

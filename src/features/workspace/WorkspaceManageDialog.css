@@ -1,0 +1,276 @@
+.nx-ws-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-width: 440px;
+  margin: auto;
+  padding: 0;
+  background-color: var(--nexora-surface-low, #20201F);
+  color: var(--nexora-on-surface, #DCDBDB);
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  border-radius: var(--nexora-radius-panel, 8px);
+  box-shadow:
+    0 1px 2px rgb(22 22 22 / 50%),
+    0 4px 5px rgb(22 22 22 / 35%),
+    0 4px 8px rgb(22 22 22 / 5%);
+  font-family: var(--nexora-font-sans, "Suisse Int'l", "Inter", system-ui, -apple-system, sans-serif);
+  font-size: 14px;
+  line-height: 21px;
+  box-sizing: border-box;
+}
+
+.nx-ws-dialog * {
+  box-sizing: border-box;
+}
+
+.nx-ws-dialog::backdrop {
+  background-color: rgb(28 28 27 / 72%);
+}
+
+.nx-ws-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+.nx-ws-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--nexora-outline, #3A3A39);
+}
+
+.nx-ws-dialog-title {
+  margin: 0;
+  color: var(--nexora-heading, #FFFFFF);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.nx-ws-dialog-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: transparent;
+  color: var(--nexora-on-surface, #DCDBDB);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--nexora-motion-hover, 120ms) ease-out,
+    color var(--nexora-motion-hover, 120ms) ease-out,
+    transform var(--nexora-motion-press, 80ms) ease-out;
+}
+
+.nx-ws-dialog-icon-btn:hover:not(:disabled) {
+  background-color: var(--nexora-surface-high, #323231);
+  color: var(--nexora-heading, #FFFFFF);
+}
+
+.nx-ws-dialog-icon-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.nx-ws-dialog-icon-btn:disabled {
+  color: var(--nexora-disabled, #7C7C7C);
+  cursor: not-allowed;
+}
+
+.nx-ws-dialog-desc {
+  margin: 0;
+  color: var(--nexora-muted, #ABABA7);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.nx-ws-dialog-desc strong {
+  color: var(--nexora-heading, #FFFFFF);
+  font-weight: 500;
+}
+
+.nx-ws-dialog-impact {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--nexora-error, #FF9590) 35%, var(--nexora-outline, #3A3A39));
+  border-radius: var(--nexora-radius-control, 6px);
+  background-color: color-mix(in srgb, var(--nexora-error, #FF9590) 8%, var(--nexora-surface, #292929));
+  color: var(--nexora-on-surface, #DCDBDB);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.nx-ws-dialog-impact p {
+  margin: 0;
+}
+
+.nx-ws-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nx-ws-dialog-label {
+  display: block;
+  margin: 0;
+  color: var(--nexora-on-surface, #DCDBDB);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.nx-ws-dialog-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  background-color: var(--nexora-surface, #292929);
+  color: var(--nexora-heading, #FFFFFF);
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  border-radius: var(--nexora-radius-control, 6px);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 21px;
+  transition:
+    border-color var(--nexora-motion-hover, 120ms) ease-out,
+    background-color var(--nexora-motion-hover, 120ms) ease-out;
+}
+
+.nx-ws-dialog-input::placeholder {
+  color: var(--nexora-disabled, #7C7C7C);
+}
+
+.nx-ws-dialog-input:hover:not(:disabled) {
+  border-color: var(--nexora-edge, #878783);
+}
+
+.nx-ws-dialog-input:disabled {
+  color: var(--nexora-disabled, #7C7C7C);
+  cursor: not-allowed;
+}
+
+.nx-ws-dialog-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  background-color: var(--nexora-surface, #292929);
+  border: 1px solid var(--nexora-error, #FF9590);
+  border-radius: var(--nexora-radius-control, 6px);
+  color: var(--nexora-error, #FF9590);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.nx-ws-dialog-error-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.nx-ws-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.nx-ws-dialog-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--nexora-radius-control, 6px);
+  border: 1px solid var(--nexora-outline, #3A3A39);
+  background-color: var(--nexora-surface, #292929);
+  color: var(--nexora-on-surface, #DCDBDB);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+  transition:
+    background-color var(--nexora-motion-hover, 120ms) ease-out,
+    border-color var(--nexora-motion-hover, 120ms) ease-out,
+    color var(--nexora-motion-hover, 120ms) ease-out,
+    transform var(--nexora-motion-press, 80ms) ease-out;
+}
+
+.nx-ws-dialog-btn:hover:not(:disabled) {
+  background-color: var(--nexora-surface-high, #323231);
+  color: var(--nexora-heading, #FFFFFF);
+}
+
+.nx-ws-dialog-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.nx-ws-dialog-btn:disabled {
+  color: var(--nexora-disabled, #7C7C7C);
+  border-color: var(--nexora-outline, #3A3A39);
+  background-color: var(--nexora-surface, #292929);
+  cursor: not-allowed;
+}
+
+.nx-ws-dialog-btn-primary {
+  background-color: var(--nexora-primary, #EF4E03);
+  border-color: var(--nexora-primary, #EF4E03);
+  color: var(--nexora-on-primary, #1C1C1B);
+  font-weight: 600;
+}
+
+.nx-ws-dialog-btn-primary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--nexora-primary, #EF4E03), var(--nexora-heading, #FFFFFF) 10%);
+  border-color: color-mix(in srgb, var(--nexora-primary, #EF4E03), var(--nexora-heading, #FFFFFF) 10%);
+  color: var(--nexora-on-primary, #1C1C1B);
+}
+
+.nx-ws-dialog-btn-danger {
+  background-color: color-mix(in srgb, var(--nexora-error, #FF9590) 16%, var(--nexora-surface, #292929));
+  border-color: color-mix(in srgb, var(--nexora-error, #FF9590) 55%, transparent);
+  color: var(--nexora-error, #FF9590);
+  font-weight: 600;
+}
+
+.nx-ws-dialog-btn-danger:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--nexora-error, #FF9590) 24%, var(--nexora-surface, #292929));
+  border-color: var(--nexora-error, #FF9590);
+  color: var(--nexora-error, #FF9590);
+}
+
+.nx-ws-dialog-btn-primary:disabled,
+.nx-ws-dialog-btn-danger:disabled {
+  background-color: var(--nexora-surface, #292929);
+  border-color: var(--nexora-outline, #3A3A39);
+  color: var(--nexora-disabled, #7C7C7C);
+}
+
+.nx-ws-dialog-icon-btn:focus-visible,
+.nx-ws-dialog-input:focus-visible,
+.nx-ws-dialog-btn:focus-visible {
+  outline: 2px solid var(--nexora-primary, #EF4E03);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-ws-dialog-icon-btn,
+  .nx-ws-dialog-input,
+  .nx-ws-dialog-btn {
+    transition: none;
+  }
+
+  .nx-ws-dialog-icon-btn:active,
+  .nx-ws-dialog-btn:active {
+    transform: none;
+  }
+}
