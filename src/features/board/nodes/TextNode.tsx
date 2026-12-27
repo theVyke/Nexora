@@ -107,7 +107,6 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
         <NoteEditor
           title={record.data.title}
           content={richTextToJsonContent(record.data.content)}
-          onAddDescription={() => callbacks.onAddDescription?.(record.id)}
           descriptionState={callbacks.editingDescriptionState ?? descriptionState}
           initialFocus={callbacks.editingInitialFocus ?? 'title'}
           cardStyle={cardStyle}

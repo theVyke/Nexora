@@ -47,7 +47,6 @@ export interface NoteEditorProps {
   enableAlignment?: boolean
   enableTitleMarks?: boolean
   onCancel: () => void
-  onAddDescription?: () => void
   descriptionState?: TextDescriptionState
   initialFocus?: 'title' | 'body'
   cardStyle?: CSSProperties
@@ -186,7 +185,6 @@ export function NoteEditor({
   onConfirm,
   onCancel,
   descriptionState,
-  onAddDescription,
   initialFocus = 'title',
   titleAlignment,
   titleMarks,
@@ -880,15 +878,6 @@ export function NoteEditor({
         />
         {titleError && <p className="nexora-note-editor-error" role="alert">Informe um título para a imagem.</p>}
 
-        {isTitleOnly && onAddDescription && (
-          <div className="nexora-draft-actions">
-            <button type="button" onClick={() => {
-              initialFocusAppliedRef.current = false
-              onAddDescription()
-            }}>Adicionar descrição</button>
-            <span>Enter salva o título</span>
-          </div>
-        )}
         {!isTitleOnly && (
           <>
             <div className="nexora-note-editor-divider" role="separator" />
@@ -985,12 +974,6 @@ export function NoteEditor({
               </div>
             )}
           </>
-        )}
-        {onAddDescription && !isTitleOnly && !markdownMode && (
-          <div className="nexora-draft-actions">
-            <button type="button" onClick={commit}>Salvar nota</button>
-            <span>Ctrl + Enter</span>
-          </div>
         )}
       </div>
     </div>

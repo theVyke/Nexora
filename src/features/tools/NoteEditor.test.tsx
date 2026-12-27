@@ -23,6 +23,26 @@ afterEach(() => {
 })
 
 describe('NoteEditor', () => {
+  it('permite criar somente o título sem oferecer descrição durante a criação', () => {
+    const onConfirm = vi.fn()
+    render(
+      <NoteEditor
+        title=""
+        content={emptyDoc()}
+        descriptionState="absent"
+        enableAlignment
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Adicionar descrição' })).not.toBeInTheDocument()
+    expect(screen.getByRole('toolbar')).toBeInTheDocument()
+    const title = screen.getByRole('textbox', { name: 'Título da nota' })
+    fireEvent.change(title, { target: { value: 'Título isolado' } })
+    fireEvent.keyDown(title, { key: 'Enter' })
+    expect(onConfirm).toHaveBeenCalledWith('Título isolado', emptyDoc())
+  })
+
   it('aplica negrito ao título da imagem somente pelo comando Negrito', () => {
     const onConfirm = vi.fn()
     render(

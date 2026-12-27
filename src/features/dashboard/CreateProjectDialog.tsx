@@ -235,7 +235,7 @@ export function CreateProjectDialog({
               type="text"
               className="create-project-dialog__input"
               value={projectName}
-              placeholder="Ex.: Porto das Brumas"
+              placeholder="Ex.: Lore de Senhor dos Anéis"
               autoComplete="off"
               data-1p-ignore
               data-bwignore="true"

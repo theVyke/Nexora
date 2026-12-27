@@ -471,7 +471,7 @@ function BoardCanvas({
           position: { x: Math.round(point.x), y: Math.round(point.y) },
           width: DRAFT_NOTE_WIDTH,
           height: TITLE_ONLY_DEFAULT_HEIGHT,
-          style: { fillOpacity: 0 },
+          style: { fillOpacity: 1 },
           zIndex: 0,
           schemaVersion: 1,
           createdAt: now,

@@ -118,7 +118,6 @@
 
 .nexora-note-card:hover .nexora-note-add-desc-btn,
 .nexora-note-card:focus-within .nexora-note-add-desc-btn,
-.nexora-note-card[data-selected="true"] .nexora-note-add-desc-btn,
 .react-flow__node:focus-visible .nexora-note-add-desc-btn,
 .nexora-note-add-desc-btn:focus-visible {
   opacity: 1;

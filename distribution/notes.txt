@@ -1,1 +1,1 @@
-Iniciador local para Windows, backup de projeto em JSON e atualizações assistidas com verificação de assinatura. Os projetos continuam no mesmo navegador.
+- Ajuste no comportamento da criação de cards de texto, agora o botão de adicionar descrição não aparece duas vezes.
