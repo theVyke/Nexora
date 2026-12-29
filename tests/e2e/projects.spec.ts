@@ -2,6 +2,47 @@ import { addDescription } from './progressive-note';
 import { chromium, expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+test('tipografia da nota persiste e acompanha o backup', async ({ page }) => {
+  await page.goto('/');
+  await startProject(page, 'Estudo de fontes');
+  await page.getByRole('button', { name: 'Criar primeira nota' }).click();
+  await page.getByLabel('Título da nota').fill('Farol gótico');
+  await page.getByRole('button', { name: 'Tipografia' }).click();
+  await page.getByRole('button', { name: 'Título Inter' }).click();
+  await page.getByRole('button', { name: 'Cloister Black' }).click();
+  await page.getByRole('button', { name: 'Corpo Inter' }).click();
+  await page.getByRole('button', { name: 'Source Serif 4' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Título da nota').press('Control+Enter');
+  const card = page.locator('.nexora-note-card').filter({ hasText: 'Farol gótico' });
+  await card.hover();
+  await card.getByRole('button', { name: 'Adicionar descrição' }).click();
+  await page.getByRole('textbox', { name: 'Conteúdo da nota' }).fill('Uma rota segura.');
+  await page.getByRole('textbox', { name: 'Conteúdo da nota' }).press('Control+Enter');
+  const note = page.locator('.nexora-note-card').filter({ hasText: 'Farol gótico' });
+  await expect(note.locator('.nexora-note-title')).toHaveCSS('font-family', /Cloister Black/);
+  await expect(note.locator('.nexora-note-body')).toHaveCSS('font-family', /Source Serif 4/);
+  const loadedFonts = await page.evaluate(async () => Promise.all([
+    document.fonts.load('400 16px "Cloister Black"', 'Ação'),
+    document.fonts.load('italic 700 16px "Source Serif 4"', 'Ação'),
+  ]).then((faces) => faces.map((face) => face.length > 0)));
+  expect(loadedFonts).toEqual([true, true]);
+  await page.getByTestId('export-open').click();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('export-dialog').getByRole('button', { name: 'Backup do projeto (.json)' }).click(),
+  ]);
+  const backup = JSON.parse(await readFile(await file.path(), 'utf8'));
+  expect(backup.canvases[0].nodes[0].data.typography).toEqual({ titleFontId: 'cloister-black', bodyFontId: 'source-serif-4' });
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(note.locator('.nexora-note-title')).toHaveCSS('font-family', /Cloister Black/);
+  await note.dblclick();
+  await page.getByRole('button', { name: 'Tipografia' }).click();
+  await expect(page.getByRole('button', { name: 'Título Cloister Black' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Corpo Source Serif 4' })).toBeVisible();
+});
+
 test('primeira nota, descrição pelo teclado, movimento e backup editável', async ({ page }) => {
   await page.goto('/');
   await startProject(page, 'História');

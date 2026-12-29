@@ -291,6 +291,11 @@ export function DashboardPage({ demo = false }: { demo?: boolean }) {
                     id="dashboard-search-input"
                     type="search"
                     placeholder="Buscar projetos, canvases, tags e elementos"
+                    autoComplete="off"
+                    data-1p-ignore
+                    data-bwignore="true"
+                    data-lpignore="true"
+                    data-form-type="other"
                     value={query}
                     onChange={(event) => setQuery(event.currentTarget.value)}
                     onKeyDown={(event) => {

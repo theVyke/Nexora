@@ -423,3 +423,153 @@
     transform: none;
   }
 }
+.nexora-note-inline-tools { display: contents; }
+
+.nexora-note-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max-content;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  border-radius: 8px;
+  background: var(--nexora-surface, #292929);
+  color: var(--nexora-on-surface, #dcdbdb);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 30%);
+}
+
+/* Keep a small shape's fields available while its menu is open. */
+.nexora-note-editor-shape .nexora-note-editor-formatbar > .nexora-note-popover {
+  top: 0;
+  left: calc(100% + 4px);
+}
+
+.nexora-note-editor-shape .nexora-note-editor-formatbar > .nexora-note-popover[data-side='left'] {
+  left: auto;
+  right: calc(100% + 4px);
+}
+
+.nexora-note-editor-shape .nexora-note-more {
+  max-height: min(440px, calc(100dvh - 8px));
+  overflow-y: auto;
+}
+
+.nexora-note-popover button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  text-align: left;
+  justify-content: flex-start;
+  font: 400 12px/16px var(--nexora-font-sans, Inter, system-ui, sans-serif);
+}
+
+.nexora-note-popover button:hover,
+.nexora-note-popover button:focus-visible,
+.nexora-note-popover button[aria-expanded='true'] {
+  background: var(--nexora-surface-high, #323231);
+}
+
+.nexora-note-popover button:focus-visible {
+  outline: 2px solid var(--nexora-primary, #ef4e03);
+  outline-offset: -2px;
+}
+
+.nexora-note-popover button span,
+.nexora-note-popover button i { margin-left: auto; }
+.nexora-note-popover button i { color: var(--nexora-primary, #ef4e03); }
+.nexora-note-more button::after { content: attr(aria-label); }
+.nexora-note-more button span { display: none; }
+.nexora-note-more .nexora-note-editor-formatsep {
+  display: block;
+  width: auto;
+  height: 1px;
+  margin: 4px;
+}
+
+.nexora-note-font-list { top: 0; left: calc(100% + 4px); }
+.nexora-note-font-list[data-side='left'] { left: auto; right: calc(100% + 4px); }
+.nexora-note-font-list b { width: 26px; font-size: 16px; font-weight: 400; }
+
+.nexora-note-font-list-heading {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--nexora-outline, #3a3a39);
+  margin-bottom: 3px;
+  color: var(--nexora-on-surface, #dcdbdb);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nexora-note-popover button[data-font-field][aria-expanded='true'],
+.nexora-note-font-list button[aria-pressed='true'] {
+  background: var(--nexora-surface-high, #323231);
+  box-shadow: inset 2px 0 var(--nexora-primary, #ef4e03);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nexora-note-popover { animation: nexora-note-menu-in 160ms ease-out; }
+  .nexora-note-font-list { animation-name: nexora-note-font-list-in; }
+}
+@keyframes nexora-note-menu-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nexora-note-font-list-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.nexora-note-font-sizes {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--nexora-outline, #3a3a39);
+}
+
+.nexora-note-font-options {
+  max-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.nexora-note-editor-content,
+.nexora-note-editor-placeholder {
+  font-size: var(--nx-note-body-size, 14px);
+  line-height: 1.5;
+}
+
+.nexora-note-editor-content h1 { font-size: calc(var(--nx-note-body-size, 14px) + 2px); }
+.nexora-note-editor-content h2 { font-size: calc(var(--nx-note-body-size, 14px) + 1px); }
+.nexora-note-editor-content h3 { font-size: var(--nx-note-body-size, 14px); }
+.nexora-note-editor-content :is(h1, h2, h3) { line-height: 1.4; }
+
+.nexora-typography-inline {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.nexora-typography-floating-list {
+  position: fixed;
+  right: auto;
+  z-index: 1000;
+}
+.nexora-typography-floating-list[data-side='left'] { right: auto; }
+
+.nx-node-inspector-typography {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  align-self: flex-start;
+  padding: 4px 8px;
+  border: 1px solid var(--nexora-outline);
+  border-radius: var(--nexora-radius-control, 6px);
+}
+.nx-node-inspector-typography:hover,
+.nx-node-inspector-typography[aria-expanded='true'] {
+  background: var(--nexora-surface-high);
+}
+.nx-node-inspector-typography:focus-visible {
+  outline: 2px solid var(--nexora-primary);
+}

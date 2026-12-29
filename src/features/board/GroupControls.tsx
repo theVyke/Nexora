@@ -128,6 +128,10 @@ function GroupStyleFields({
           value={nameDraft}
           placeholder="Ex.: Rota do sal"
           autoComplete="off"
+          data-1p-ignore
+          data-bwignore="true"
+          data-lpignore="true"
+          data-form-type="other"
           onChange={(event) => onNameChange(event.target.value)}
         />
       </div>
@@ -157,6 +161,10 @@ function GroupStyleFields({
             value={colorDraft}
             maxLength={7}
             autoComplete="off"
+            data-1p-ignore
+            data-bwignore="true"
+            data-lpignore="true"
+            data-form-type="other"
             spellCheck={false}
             onChange={(event) => onColorChange(event.target.value)}
           />
@@ -668,7 +676,7 @@ export function GroupControls({
             )}
 
             {createOpen && canCreateGroupFromSelection && (
-              <form className="nexora-group-panel" onSubmit={handleCreateSubmit} noValidate>
+              <form className="nexora-group-panel" autoComplete="off" onSubmit={handleCreateSubmit} noValidate>
                 <div className="nexora-group-panel-header">
                   <h2 className="nexora-group-panel-title">Novo grupo</h2>
                   <button
@@ -797,7 +805,7 @@ export function GroupControls({
                   </button>
                 </div>
 
-                <form className="nexora-group-form" onSubmit={handleEditSubmit} noValidate>
+                <form className="nexora-group-form" autoComplete="off" onSubmit={handleEditSubmit} noValidate>
                   <GroupStyleFields
                     nameDraft={nameDraft}
                     colorDraft={colorDraft}

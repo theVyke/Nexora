@@ -35,7 +35,7 @@ export function ConfirmDeleteSubcanvasDialog({ canvasName, onConfirm, onCancel }
       if (event.target === event.currentTarget && !submitting) onCancel()
     }}>
       <form role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}
-        className="nexora-dialog" onSubmit={(event) => { event.preventDefault(); void confirm() }}
+        className="nexora-dialog" autoComplete="off" onSubmit={(event) => { event.preventDefault(); void confirm() }}
         onKeyDown={(event) => {
           event.stopPropagation()
           if (event.key === 'Escape' && !submitting) { event.preventDefault(); onCancel() }
@@ -53,7 +53,8 @@ export function ConfirmDeleteSubcanvasDialog({ canvasName, onConfirm, onCancel }
         </p>
         <label className="nexora-delete-subcanvas-label" htmlFor={inputId}>Nome do subcanvas</label>
         <input ref={inputRef} id={inputId} className="nexora-delete-subcanvas-input" type="text"
-          autoComplete="off" spellCheck={false} value={typedName} disabled={submitting}
+          autoComplete="off" data-1p-ignore data-bwignore="true" data-lpignore="true" data-form-type="other"
+          spellCheck={false} value={typedName} disabled={submitting}
           onChange={(event) => setTypedName(event.target.value)} />
         {error && <p className="nexora-delete-subcanvas-error" role="alert">{error}</p>}
         <div className="nexora-dialog-actions">

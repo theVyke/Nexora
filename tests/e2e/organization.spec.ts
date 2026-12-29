@@ -199,6 +199,46 @@ async function chooseImportFile(
 }
 
 test.describe('F02 — Organização, exportação e recuperação de projetos', () => {
+  test('ajusta tipografia dos vínculos pelas propriedades e mantém os gestos de abertura', async ({ page }) => {
+    await page.goto('/');
+    await startProject(page, 'Tipografia de vínculos');
+    const card = await createSubcanvas(page, 'Mapa de trilhas', { x: 480, y: 240 });
+    await card.click();
+    const properties = page.getByRole('button', { name: 'Propriedades', exact: true });
+    if (await properties.getAttribute('aria-pressed') === 'false') await properties.click();
+    const trigger = page.getByRole('button', { name: 'Tipografia', exact: true });
+    await trigger.click();
+    const panel = page.getByRole('group', { name: 'Tipografia', exact: true });
+    await expect(panel.getByRole('button')).toHaveCount(2);
+    const family = panel.getByRole('button', { name: 'Título Inter' });
+    await family.press('ArrowRight');
+    await expect(page.getByRole('button', { name: 'Inter', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(panel.getByRole('button', { name: 'Título Source Serif 4' })).toBeFocused();
+    await panel.getByRole('button', { name: 'Tamanho do título Padrão' }).click();
+    await page.getByRole('button', { name: '32 px', exact: true }).click();
+    await expect(card.locator('.nexora-subcanvas-title')).toHaveCSS('font-size', '32px');
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await page.reload();
+    await expect(card.locator('.nexora-subcanvas-title')).toHaveCSS('font-family', /Source Serif 4/);
+    await card.dblclick();
+    await expect(breadcrumbNav(page)).toContainText('Mapa de trilhas');
+
+    const reference = await createReference(page, 'Início', { x: 500, y: 300 });
+    await reference.click();
+    if (await properties.getAttribute('aria-pressed') === 'false') await properties.click();
+    await trigger.click();
+    await panel.getByRole('button', { name: 'Título Inter' }).click();
+    await page.getByRole('button', { name: 'IBM Plex Mono' }).click();
+    await expect(reference.locator('.nexora-reference-title')).toHaveCSS('font-family', /IBM Plex Mono/);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await reference.getByRole('button', { name: 'Abrir referência Início' }).press('Enter');
+    await expect(breadcrumbNav(page).getByText('Início', { exact: true })).toHaveAttribute('aria-current', 'page');
+  });
+
   test('mantém título e subtítulo do subcanvas dentro do cartão ao criar e reduzir', async ({ page }) => {
     await page.goto('/');
     await startProject(page, 'Projeto de dimensões');

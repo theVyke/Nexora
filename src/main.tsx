@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/doto/700.css';
+import '@/features/tools/noteFonts.css';
 import '@/styles/globals.css';
 import { startDistribution } from '@/features/settings/updates';
 import { App } from '@/app/App';

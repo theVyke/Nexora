@@ -58,6 +58,7 @@ import {
   isTextDescriptionHidden,
 } from '../board/progressiveNotes'
 import { isRichTextEmpty } from '../board/richText'
+import { noteFontFamily } from '../../core/domain/noteFonts'
 import {
   IMAGE_DETAILS_PREVIEW_MAX_HEIGHT,
   computeGroupBounds,
@@ -173,9 +174,15 @@ function cubicMidpoint(a: number, b: number, c: number, d: number): number {
   return (a + 3 * b + 3 * c + d) / 8
 }
 
-function estimateRichTextHeight(doc: RichText | undefined, width: number, fontSize = 14): number {
+export function estimatePlainTextHeight(text: string, width: number, size: number, lineHeight = 1.4): number {
+  const charsPerLine = Math.max(1, Math.floor(width / (size * 0.56)))
+  return text.split('\n').reduce((height, line) =>
+    height + Math.max(1, Math.ceil(line.length / charsPerLine)) * size * lineHeight, 0)
+}
+
+export function estimateRichTextHeight(doc: RichText | undefined, width: number, fontSize = 14): number {
   if (!doc || isRichTextEmpty(doc)) return 0
-  const charsPerLine = Math.max(12, Math.floor(width / (fontSize * 0.54)))
+  const charsPerLine = Math.max(1, Math.floor(width / (fontSize * 0.54)))
   const lineHeight = Math.round(fontSize * 1.5)
 
   const measureNode = (node: RichText): number => {
@@ -218,14 +225,15 @@ function estimateNodeMetrics(
   loadedNaturalRatio?: number,
 ): { height: number; mediaHeight?: number; detailsHeight?: number; detailsTruncated?: boolean } {
   if (node.type === 'text') {
-    if (isTextDescriptionHidden(node)) {
-      const titleLines = Math.max(1, Math.ceil(node.data.title.length / Math.max(10, Math.floor((node.width - 32) / 9))))
-      return { height: Math.max(TITLE_ONLY_DEFAULT_HEIGHT, titleLines * 22 + 24) }
-    }
+    const titleSize = node.data.typography?.titleFontSize ?? 16
     const innerWidth = Math.max(80, node.width - 32)
-    const titleLines = Math.max(1, Math.ceil(node.data.title.length / Math.max(10, Math.floor(innerWidth / 9))))
-    const bodyHeight = estimateRichTextHeight(node.data.content, innerWidth, 14)
-    const estimated = titleLines * 22 + (bodyHeight > 0 ? bodyHeight + 28 : 16) + 24
+    const titleLines = Math.max(1, Math.ceil(node.data.title.length / Math.max(1, Math.floor(innerWidth / (titleSize * 0.56)))))
+    const titleHeight = Math.ceil(titleLines * titleSize * 1.4)
+    if (isTextDescriptionHidden(node)) {
+      return { height: Math.max(TITLE_ONLY_DEFAULT_HEIGHT, titleHeight + 24) }
+    }
+    const bodyHeight = estimateRichTextHeight(node.data.content, innerWidth, node.data.typography?.bodyFontSize ?? 14)
+    const estimated = titleHeight + (bodyHeight > 0 ? bodyHeight + 28 : 16) + 24
     return { height: Math.max(node.height, estimated) }
   }
 
@@ -237,13 +245,13 @@ function estimateNodeMetrics(
     }
     const imageData = getImageExtendedData(node)
     const innerWidth = Math.max(80, node.width - 28)
-    const titleLines = Math.max(1, Math.ceil(imageData.title.length / Math.max(10, Math.floor(innerWidth / 8.5))))
-    let textH = titleLines * 21 + 6
+    const titleSize = imageData.typography?.titleFontSize ?? 16
+    const bodySize = imageData.typography?.bodyFontSize ?? 14
+    let textH = estimatePlainTextHeight(imageData.title, innerWidth, titleSize) + 6
     if (imageData.caption && !isRichTextEmpty(imageData.caption)) {
-      textH += estimateRichTextHeight(imageData.caption, innerWidth, 13)
-    } else if (imageData.description.trim().length > 0) {
-      const lines = Math.max(1, Math.ceil(imageData.description.length / Math.max(12, Math.floor(innerWidth / 7.2))))
-      textH += lines * 19 + 4
+      textH += estimateRichTextHeight(imageData.caption, innerWidth, bodySize)
+    } else if (imageData.description.trim()) {
+      textH += estimatePlainTextHeight(imageData.description, innerWidth, bodySize, 1.5) + 4
     }
     const rawDetailsHeight = textH + 24
     const isExpanded = Boolean(imageData.textExpanded)
@@ -586,6 +594,14 @@ export async function loadExportAssets(
 
   try {
     if (typeof document !== 'undefined' && document.fonts?.ready) {
+      const families = new Set(scope.nodes.flatMap(({ data }) =>
+        data.typography
+          ? [noteFontFamily(data.typography.titleFontId), noteFontFamily(data.typography.bodyFontId)]
+          : [],
+      ))
+      await Promise.all([...families].flatMap((family) =>
+        ['400', '700', 'italic 400', 'italic 700'].map((style) => document.fonts.load(`${style} 14px ${family}`).catch(() => [])),
+      ))
       await document.fonts.ready
     }
 

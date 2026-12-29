@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nexora · Estudo da barra de texto</title>
+<style>
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 400;
+  src: url(../public/fonts/notas/WnznHAc5bAfYB2QRah7pcpNvOx-pjfJ9SII.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 700;
+  src: url(../public/fonts/notas/WnznHAc5bAfYB2QRah7pcpNvOx-pjRV6SII.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: italic;
+  font-weight: 400;
+  src: url(../public/fonts/notas/-F6pfjptAgt5VM-kVkqdyU8n1ioq0g.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: italic;
+  font-weight: 700;
+  src: url(../public/fonts/notas/-F6sfjptAgt5VM-kVkqdyU8n1ioSblJFhw.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  src: url(../public/fonts/notas/-F63fjptAgt5VM-kVkqdyU8n5ig.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 700;
+  src: url(../public/fonts/notas/-F6qfjptAgt5VM-kVkqdyU8n3pQP8lc.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: italic;
+  font-weight: 400;
+  src: url(../public/fonts/notas/UcCM3FwrK3iLTcvneQg7Ca725JhhKnNqk4j1ebLhAm8SrXTc2dthjQ.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: italic;
+  font-weight: 700;
+  src: url(../public/fonts/notas/UcCM3FwrK3iLTcvneQg7Ca725JhhKnNqk4j1ebLhAm8SrXTcPtxhjQ.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  src: url(../public/fonts/notas/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfMZg.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  src: url(../public/fonts/notas/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZg.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: italic;
+  font-weight: 400;
+  src: url(../public/fonts/notas/vEF02_tTDB4M7-auWDN0ahZJW1ge6NmXpVAHV83Bfb_US2D2QYxoUKIkn98pRl9dCw.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: italic;
+  font-weight: 700;
+  src: url(../public/fonts/notas/vEF02_tTDB4M7-auWDN0ahZJW1ge6NmXpVAHV83Bfb_US2D2QYxoUKIkn98poVhdCw.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: normal;
+  font-weight: 400;
+  src: url(../public/fonts/notas/vEFy2_tTDB4M7-auWDN0ahZJW3IX2ih5nk3AucvUHf6OAVIJmeUDygwjihdqrhw.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: normal;
+  font-weight: 700;
+  src: url(../public/fonts/notas/vEFy2_tTDB4M7-auWDN0ahZJW3IX2ih5nk3AucvUHf6OAVIJmeUDygwjivBtrhw.ttf) format('truetype');
+}
+
+
+@font-face {
+  font-family: 'Cloister Black';
+  font-style: normal;
+  font-weight: 400;
+  src: url('../public/fonts/notas/CloisterBlack.ttf') format('truetype');
+}
+
+*{box-sizing:border-box}body{margin:0;background:#1c1c1b;color:#dcdbdb;font:14px/21px Inter,system-ui;color-scheme:dark}
+header,footer{padding:20px 5%;display:flex;align-items:center;gap:12px;flex-wrap:wrap}header strong{margin-right:auto}footer{color:#ababa7}
+main{min-height:550px;background:radial-gradient(#3a3a38 1px,transparent 1px) 0 0/22px 22px;display:grid;justify-items:center;align-content:start;padding:90px 8px}
+button,select{background:transparent;border:none;color:inherit;font:inherit;border-radius:6px;min-width:36px;min-height:36px;cursor:pointer}select,header button{background:#292929;padding:6px 10px}
+button:hover,button:focus-visible,[aria-expanded=true]{background:#323231;color:white}button:focus-visible,select:focus-visible{outline:2px solid #ef4e03}
+nav,article,aside{background:#292929;border:1px solid #3a3a39;border-radius:8px;box-shadow:0 5px 18px #0004}
+nav{display:flex;padding:4px;gap:2px;max-width:100%;flex-wrap:wrap;justify-content:center}nav button:first-child{padding:0 10px}
+article{width:min(370px,95vw);padding:16px;margin-top:12px;border:1px solid #ef4e03;border-radius:6px}
+article div{outline:none;overflow-wrap:anywhere}#heading{font-size:21px;line-height:28px;color:white;border-bottom:1px solid #444;padding-bottom:10px;margin-bottom:10px}
+aside{position:fixed;margin:0;padding:6px;width:min(242px,95vw);max-height:90vh;overflow:auto;color:inherit}
+aside button{display:flex;align-items:center;gap:10px;width:100%;padding:0 9px;text-align:left}aside button span{flex:1}aside small{display:block;color:#ababa7;padding:5px 9px}aside b{font-size:20px;width:32px;font-weight:400}aside i{color:#ef4e03;font-style:normal}
+@media(prefers-reduced-motion:no-preference){aside:popover-open{animation:fade .16s ease-out}@keyframes fade{from{opacity:0;transform:translateY(-3px)}}}
+</style>
+<header><strong>Nexora · Estudo de interação</strong><select id="mode" aria-label="Versão da barra"><option>Compacta</option><option>Link e lista visíveis</option></select><button onclick="location.reload()">Reiniciar</button></header>
+<main><nav aria-label="Formatação">
+<button id="aa" aria-label="Tipografia" aria-expanded="false">Aa ⌄</button>
+<button title="Negrito" data-act="bold"><strong>B</strong></button><button title="Itálico" data-act="italic"><em>I</em></button><button title="Tachado" data-act="strikeThrough"><s>S</s></button>
+<button title="Alternar alinhamento" id="align">≡</button><button hidden data-extra title="Link">Link</button><button hidden data-extra title="Lista">Lista</button><button id="more" aria-label="Mais" aria-expanded="false">•••</button></nav>
+<article><div contenteditable id="heading" aria-label="Título">Mercado das Lanternas</div><div contenteditable id="copy" aria-label="Corpo">Ao cair da tarde, os mercadores acendem as lanternas. A última barca parte às seis, antes que a neblina cubra o cais.</div></article>
+<aside popover="manual" id="panel"></aside><p id="feedback" role="status"></p></main>
+<footer>Edite a nota e experimente Aa. Link, listas e os comandos de Mais simulam apenas a navegação.</footer>
+<script>
+const $=id=>document.getElementById(id), panel=$('panel'), aa=$('aa'), more=$('more'), mode=$('mode')
+const families=['Inter','Source Serif 4','Caveat','Cloister Black','IBM Plex Mono']
+const fields=[$('heading'),$('copy')], names=['Título','Corpo'], chosen=[1,0]
+let active=fields[1], range, trigger, level
+fields.forEach((f,i)=>{f.style.fontFamily=families[chosen[i]];f.onfocus=()=>active=f})
+document.onselectionchange=()=>{const s=getSelection();if(s.rangeCount&&active.contains(s.anchorNode)&&active.contains(s.focusNode))range=s.getRangeAt(0).cloneRange()}
+function close(restore=true){
+ panel.hidePopover();trigger?.setAttribute('aria-expanded','false')
+ if(restore){active.focus();if(range&&range.startContainer.isConnected){const s=getSelection();s.removeAllRanges();s.addRange(range)}}
+}
+function row(html,action){
+ const btn=document.createElement('button');btn.innerHTML=html;btn.onclick=action;panel.append(btn);return btn
+}
+function display(anchor,label,draw,index=0){
+ close(false);trigger=anchor;trigger.setAttribute('aria-expanded','true');panel.innerHTML='<small>'+label+'</small>';draw();panel.showPopover()
+ const r=anchor.getBoundingClientRect()
+ panel.style.left=Math.max(4,Math.min(innerWidth-panel.offsetWidth-4,r.left))+'px'
+ panel.style.top=Math.max(4,Math.min(innerHeight-panel.offsetHeight-4,r.bottom+8))+'px'
+ panel.querySelectorAll('button')[index].focus()
+}
+function fonts(idx=0){
+ level='pair';display(aa,'Tipografia',()=>fields.forEach((f,i)=>row('<span>'+names[i]+'</span>'+families[chosen[i]]+' ⌄',()=>list(i))),idx)
+}
+function list(i){
+ level=i;display(aa,'Fonte do '+names[i].toLowerCase(),()=>families.forEach((name,j)=>{
+ const btn=row('<b style="font-family:'+name+'">Aa</b><span>'+name+'</span>'+(chosen[i]===j?'<i>✓</i>':''),()=>{
+ chosen[i]=j;fields[i].style.fontFamily=name;close();$('feedback').textContent=names[i]+' · '+name
+ });btn.setAttribute('aria-pressed',chosen[i]===j)
+ }),chosen[i])
+}
+function demo(name){close();$('feedback').textContent='Simulação · '+name}
+aa.onclick=()=>fonts(fields.indexOf(active))
+more.onclick=()=>{level='more';display(more,'Mais',()=>[...(mode.selectedIndex?[]:['Link','Lista']),'Lista numerada','Subtítulo','Destaque','Citação','Código','Bloco de código','Markdown','Exportar Markdown'].forEach(n=>row(n,()=>demo(n))))}
+mode.onchange=()=>document.querySelectorAll('[data-extra]').forEach(b=>b.hidden=!mode.selectedIndex)
+document.querySelectorAll('[data-extra]').forEach(b=>b.onclick=()=>demo(b.title))
+document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{close();document.execCommand(b.dataset.act)})
+$('align').onclick=()=>{close();active.style.textAlign=({left:'center',center:'right',right:'left'})[active.style.textAlign]||'center'}
+document.onpointerdown=e=>{if(!panel.contains(e.target))close(false)}
+panel.onkeydown=e=>{
+ const buttons=[...panel.querySelectorAll('button')],i=buttons.indexOf(document.activeElement)
+ if(e.key==='Escape'){e.preventDefault();typeof level==='number'?fonts(level):close()}
+ if(e.key==='Tab'){close(false);trigger.focus()}
+ const next={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:buttons.length-1}[e.key]
+ if(next!==undefined){e.preventDefault();buttons[(next+buttons.length)%buttons.length].focus()}
+}
+</script></html>
+

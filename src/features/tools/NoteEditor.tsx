@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -19,6 +20,7 @@ import {
   Bold,
   Code,
   Download,
+  Ellipsis,
   FileCode2,
   FileText,
   Heading2,
@@ -32,6 +34,9 @@ import {
   Strikethrough,
 } from 'lucide-react'
 import { textAlignmentSchema, type RichText, type TextAlignment, type TitleMark } from '../../core/domain/canvas'
+import type { CardTypography } from '../../core/domain/noteFonts'
+import { CardTypographyPanel, type TypographyField } from './CardTypographyPanel'
+import { cardTextStyle } from './cardTextStyle'
 import type { TextDescriptionState } from '../board/progressiveNotes'
 import { isSafeNoteLink, parseMarkdown, serializeMarkdown } from './markdown'
 import { NoteHighlightMark, NoteLinkMark } from './noteMarks'
@@ -41,7 +46,9 @@ import './NoteEditor.css'
 export interface NoteEditorProps {
   title: string
   content: JSONContent
-  onConfirm: (title: string, content: JSONContent, titleAlignment?: TextAlignment, titleMarks?: TitleMark[]) => void
+  onConfirm: (title: string, content: JSONContent, titleAlignment?: TextAlignment, titleMarks?: TitleMark[], typography?: CardTypography) => void
+  typography?: CardTypography
+  enableTypography?: boolean
   titleAlignment?: TextAlignment
   titleMarks?: TitleMark[]
   enableAlignment?: boolean
@@ -188,6 +195,8 @@ export function NoteEditor({
   initialFocus = 'title',
   titleAlignment,
   titleMarks,
+  typography,
+  enableTypography = false,
   enableAlignment = false,
   enableTitleMarks = false,
   cardStyle,
@@ -213,6 +222,38 @@ export function NoteEditor({
   const isComposingRef = useRef(false)
 
   const [draftTitle, setDraftTitle] = useState(title)
+  const [draftTypography, setDraftTypography] = useState(typography)
+  const typographyRef = useRef(draftTypography)
+  const [toolbarPanel, setToolbarPanel] = useState<'fonts' | 'more' | null>(null)
+  const [fontField, setFontField] = useState<TypographyField | null>(null)
+  const moreTrigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (toolbarPanel === 'more') {
+      containerRef.current?.querySelector<HTMLButtonElement>('.nexora-note-more button:not(:disabled)')?.focus()
+    }
+  }, [toolbarPanel])
+
+  useLayoutEffect(() => {
+    const bar = containerRef.current?.querySelector<HTMLElement>('.nexora-note-editor-formatbar')
+    const menu = bar?.querySelector<HTMLElement>(':scope > .nexora-note-popover')
+    if (!shapeMode || !toolbarPanel || !bar || !menu) return
+
+    const position = () => {
+      const anchor = bar.getBoundingClientRect()
+      const width = menu.getBoundingClientRect().width
+      const scale = width / menu.offsetWidth || 1
+      menu.dataset.side = anchor.right + width + 8 > window.innerWidth ? 'left' : 'right'
+      menu.style.translate = 'none'
+      const bounds = menu.getBoundingClientRect()
+      const x = Math.max(4 - bounds.left, Math.min(0, window.innerWidth - bounds.right - 4))
+      const y = Math.max(4 - bounds.top, Math.min(0, window.innerHeight - bounds.bottom - 4))
+      menu.style.translate = `${x / scale}px ${y / scale}px`
+    }
+    position()
+    window.addEventListener('resize', position)
+    return () => window.removeEventListener('resize', position)
+  }, [shapeMode, toolbarPanel])
+
   const draftTitleRef = useRef(title)
   const [alignmentTarget, setAlignmentTarget] = useState(initialFocus)
   const [draftTitleAlignment, setDraftTitleAlignment] = useState(titleAlignment)
@@ -381,12 +422,14 @@ export function NoteEditor({
       return
     }
 
-    if (titleAlignmentRef.current === undefined && titleMarksRef.current === undefined) {
+    if (enableTypography) {
+      onConfirmRef.current(currentTitle, currentContent, titleAlignmentRef.current, titleMarksRef.current, typographyRef.current)
+    } else if (titleAlignmentRef.current === undefined && titleMarksRef.current === undefined) {
       onConfirmRef.current(currentTitle, currentContent)
     } else {
       onConfirmRef.current(currentTitle, currentContent, titleAlignmentRef.current, titleMarksRef.current)
     }
-  }, [allowEmptyContent, content, editor, isTitleOnly, requireTitle])
+  }, [allowEmptyContent, content, editor, enableTypography, isTitleOnly, requireTitle])
 
   const cancel = useCallback(() => {
     if (finishedRef.current) {
@@ -434,6 +477,18 @@ export function NoteEditor({
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
+        if (fontField) {
+          containerRef.current?.querySelector<HTMLButtonElement>(`[data-font-field="${fontField}"]`)?.focus()
+          setFontField(null)
+          return
+        }
+        if (toolbarPanel) {
+          setToolbarPanel(null)
+          if (alignmentTarget === 'title') titleInputRef.current?.focus()
+          else if (markdownModeRef.current) markdownTextareaRef.current?.focus()
+          else editorRef.current?.commands.focus()
+          return
+        }
         if (linkOpenRef.current) {
           closeLinkPanel(true)
           return
@@ -448,7 +503,7 @@ export function NoteEditor({
         commit()
       }
     },
-    [cancel, closeLinkPanel, commit, isImeActive],
+    [alignmentTarget, cancel, closeLinkPanel, commit, fontField, isImeActive, toolbarPanel],
   )
 
   const handleTitleKeyDown = useCallback(
@@ -635,6 +690,39 @@ export function NoteEditor({
         role="toolbar"
         aria-label={editingTitle ? 'Formatação do título' : 'Formatação da nota'}
       >
+        {enableTypography && <button type="button" className="nexora-note-editor-formatbtn" aria-label="Tipografia" aria-expanded={toolbarPanel === 'fonts'} onMouseDown={preventFocusLoss} onClick={() => {
+          setFontField(null)
+          setToolbarPanel(toolbarPanel === 'fonts' ? null : 'fonts')
+        }}>Aa</button>}
+        {([
+          { mark: 'bold', label: 'Negrito', Icon: Bold, toggle: () => editor?.chain().focus().toggleBold().run() },
+          { mark: 'italic', label: 'Itálico', Icon: Italic, toggle: () => editor?.chain().focus().toggleItalic().run() },
+          { mark: 'strike', label: 'Tachado', Icon: Strikethrough, toggle: () => editor?.chain().focus().toggleStrike().run() },
+        ] as const).map(({ mark, label, Icon, toggle }) => (
+          <button
+            key={mark}
+            type="button"
+            className="nexora-note-editor-formatbtn"
+            aria-label={label}
+            title={label}
+            aria-pressed={editingTitle ? draftTitleMarks?.includes(mark) ?? false : editor?.isActive(mark) ?? false}
+            disabled={!editingTitle && markdownMode}
+            onMouseDown={preventFocusLoss}
+            onClick={() => {
+              if (!editingTitle) {
+                runFormatCommand(toggle)
+                return
+              }
+              const marks = titleMarksRef.current ?? []
+              const next = marks.includes(mark) ? marks.filter((item) => item !== mark) : [...marks, mark]
+              titleMarksRef.current = next.length ? next : undefined
+              setDraftTitleMarks(titleMarksRef.current)
+              titleInputRef.current?.focus()
+            }}
+          >
+            <Icon size={15} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+        ))}
         {enableAlignment && (
           <button
             type="button"
@@ -677,36 +765,42 @@ export function NoteEditor({
             </span>
           </button>
         )}
-        {([
-          { mark: 'bold', label: 'Negrito', Icon: Bold, toggle: () => editor?.chain().focus().toggleBold().run() },
-          { mark: 'italic', label: 'Itálico', Icon: Italic, toggle: () => editor?.chain().focus().toggleItalic().run() },
-          { mark: 'strike', label: 'Tachado', Icon: Strikethrough, toggle: () => editor?.chain().focus().toggleStrike().run() },
-        ] as const).map(({ mark, label, Icon, toggle }) => (
-          <button
-            key={mark}
-            type="button"
-            className="nexora-note-editor-formatbtn"
-            aria-label={label}
-            title={label}
-            aria-pressed={editingTitle ? draftTitleMarks?.includes(mark) ?? false : editor?.isActive(mark) ?? false}
-            disabled={!editingTitle && markdownMode}
-            onMouseDown={preventFocusLoss}
-            onClick={() => {
-              if (!editingTitle) {
-                runFormatCommand(toggle)
-                return
-              }
-              const marks = titleMarksRef.current ?? []
-              const next = marks.includes(mark) ? marks.filter((item) => item !== mark) : [...marks, mark]
-              titleMarksRef.current = next.length ? next : undefined
-              setDraftTitleMarks(titleMarksRef.current)
-              titleInputRef.current?.focus()
+        {enableTypography && <button ref={moreTrigger} type="button" className="nexora-note-editor-formatbtn" aria-label="Mais" aria-expanded={toolbarPanel === 'more'} disabled={isTitleOnly} onMouseDown={preventFocusLoss} onClick={() => {
+          setFontField(null)
+          setToolbarPanel(toolbarPanel === 'more' ? null : 'more')
+        }}><Ellipsis size={16} aria-hidden="true" /></button>}
+        {toolbarPanel === 'fonts' && (
+          <CardTypographyPanel
+            value={draftTypography}
+            field={fontField}
+            onFieldChange={setFontField}
+            bodyLabel={imageMode ? 'Legenda' : undefined}
+            onChange={(next) => {
+              typographyRef.current = next
+              setDraftTypography(next)
             }}
-          >
-            <Icon size={15} strokeWidth={1.5} aria-hidden="true" />
-          </button>
-        ))}
-        {!isTitleOnly && !editingTitle && (<>
+          />
+        )}
+        {!isTitleOnly && (enableTypography ? toolbarPanel === 'more' : !editingTitle) && (
+          <div className={enableTypography ? 'nexora-note-popover nexora-note-more' : 'nexora-note-inline-tools'}
+            onClick={(event) => {
+              if (!enableTypography) return
+              if (event.currentTarget.contains(document.activeElement)) moreTrigger.current?.focus()
+              setToolbarPanel(null)
+            }}>
+        <button
+          type="button"
+          className="nexora-note-editor-formatbtn"
+          aria-label="Link"
+          title="Link"
+          aria-pressed={linkOpen || (editor?.isActive('link') ?? false)}
+          disabled={markdownMode}
+          onMouseDown={preventFocusLoss}
+          onClick={handleToggleLinkPanel}
+        >
+          <Link2 size={15} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+
         <button
           type="button"
           className="nexora-note-editor-formatbtn"
@@ -733,32 +827,7 @@ export function NoteEditor({
           <Code size={15} strokeWidth={1.5} aria-hidden="true" />
         </button>
 
-        <button
-          type="button"
-          className="nexora-note-editor-formatbtn"
-          aria-label="Bloco de código"
-          title="Bloco de código"
-          aria-pressed={editor?.isActive('codeBlock') ?? false}
-          disabled={markdownMode}
-          onMouseDown={preventFocusLoss}
-          onClick={() => runFormatCommand(() => editor?.chain().focus().toggleCodeBlock().run())}
-        >
-          <FileCode2 size={15} strokeWidth={1.5} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          className="nexora-note-editor-formatbtn"
-          aria-label="Link"
-          title="Link"
-          aria-pressed={linkOpen || (editor?.isActive('link') ?? false)}
-          disabled={markdownMode}
-          onMouseDown={preventFocusLoss}
-          onClick={handleToggleLinkPanel}
-        >
-          <Link2 size={15} strokeWidth={1.5} aria-hidden="true" />
-        </button>
-
+        {enableTypography && <span className="nexora-note-editor-formatsep" aria-hidden="true" />}
         <button
           type="button"
           className="nexora-note-editor-formatbtn"
@@ -825,6 +894,18 @@ export function NoteEditor({
           <Quote size={15} strokeWidth={1.5} aria-hidden="true" />
         </button>
 
+        <button
+          type="button"
+          className="nexora-note-editor-formatbtn"
+          aria-label="Bloco de código"
+          title="Bloco de código"
+          aria-pressed={editor?.isActive('codeBlock') ?? false}
+          disabled={markdownMode}
+          onMouseDown={preventFocusLoss}
+          onClick={() => runFormatCommand(() => editor?.chain().focus().toggleCodeBlock().run())}
+        >
+          <FileCode2 size={15} strokeWidth={1.5} aria-hidden="true" />
+        </button>
         <span className="nexora-note-editor-formatsep" aria-hidden="true" />
 
         <button
@@ -850,15 +931,29 @@ export function NoteEditor({
         >
           <Download size={15} strokeWidth={1.5} aria-hidden="true" />
         </button>
-        </>)}
+        </div>)}
       </div>}
 
-      <div className="nexora-note-editor-card" style={editorCardStyle}>
+      <div
+        className="nexora-note-editor-card"
+        style={editorCardStyle}
+        onPointerDown={() => {
+          if (toolbarPanel) {
+            setFontField(null)
+            setToolbarPanel(null)
+          }
+        }}
+      >
         <input
           ref={titleInputRef}
           type="text"
           className="nexora-note-editor-title"
-          style={{ ...titleStyle, ...getTitleMarkStyle(draftTitleMarks), textAlign: draftTitleAlignment }}
+          autoComplete="off"
+          data-1p-ignore
+          data-bwignore="true"
+          data-lpignore="true"
+          data-form-type="other"
+          style={{ ...titleStyle, ...getTitleMarkStyle(draftTitleMarks), textAlign: draftTitleAlignment, ...(enableTypography ? cardTextStyle(draftTypography, 'title') : undefined) }}
           onFocus={() => setAlignmentTarget('title')}
           aria-label={titleLabel ?? (imageMode ? 'Título da imagem' : 'Título da nota')}
           aria-invalid={titleError || undefined}
@@ -883,7 +978,7 @@ export function NoteEditor({
             <div className="nexora-note-editor-divider" role="separator" />
 
             {linkOpen ? (
-              <form className="nexora-note-editor-linkbar" onSubmit={handleApplyLink} noValidate>
+              <form className="nexora-note-editor-linkbar" autoComplete="off" onSubmit={handleApplyLink} noValidate>
                 <div className="nexora-note-editor-linkrow">
                   <input
                     ref={linkInputRef}
@@ -891,6 +986,11 @@ export function NoteEditor({
                     className="nexora-note-editor-linkinput"
                     aria-label="URL do link"
                     placeholder="https://exemplo.com"
+                    autoComplete="off"
+                    data-1p-ignore
+                    data-bwignore="true"
+                    data-lpignore="true"
+                    data-form-type="other"
                     value={linkDraft}
                     onChange={(event) => {
                       setLinkDraft(event.target.value)
@@ -936,6 +1036,11 @@ export function NoteEditor({
                   ref={markdownTextareaRef}
                   className="nexora-note-editor-markdown"
                   aria-label="Markdown"
+                  autoComplete="off"
+                  data-1p-ignore
+                  data-bwignore="true"
+                  data-lpignore="true"
+                  data-form-type="other"
                   onFocus={() => setAlignmentTarget('body')}
                   placeholder="Escreva ou cole Markdown…"
                   rows={6}
@@ -964,7 +1069,7 @@ export function NoteEditor({
                 </div>
               </div>
             ) : (
-              <div className="nexora-note-editor-body-wrap" style={bodyStyle}>
+              <div className="nexora-note-editor-body-wrap" style={{ ...bodyStyle, ...(enableTypography ? cardTextStyle(draftTypography, 'body') : undefined) }}>
                 {bodyEmpty ? (
                   <span className="nexora-note-editor-placeholder" aria-hidden="true">
                     Escreva uma nota…

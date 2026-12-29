@@ -144,6 +144,7 @@ function cloneNodeWithNewIdentity(
         ...base,
         type: 'text' as const,
         data: {
+          ...target.data,
           title: target.data.title,
           content: cloneRichText(target.data.content),
           presentation: target.data.presentation,
@@ -159,57 +160,21 @@ function cloneNodeWithNewIdentity(
         ...base,
         type: 'image',
         data: {
-          title: target.data.title,
-          description: target.data.description,
-          ...(target.data.caption !== undefined
-            ? { caption: cloneRichText(target.data.caption) }
-            : {}),
-          ...(target.data.textExpanded !== undefined
-            ? { textExpanded: target.data.textExpanded }
-            : {}),
+          ...target.data,
+          ...(target.data.caption !== undefined ? { caption: cloneRichText(target.data.caption) } : {}),
           ...(target.data.crop !== undefined ? { crop: { ...target.data.crop } } : {}),
-          ...(target.data.src !== undefined ? { src: target.data.src } : {}),
-          ...(target.data.assetId !== undefined ? { assetId: target.data.assetId } : {}),
-          ...(target.data.pixelWidth !== undefined ? { pixelWidth: target.data.pixelWidth } : {}),
-          ...(target.data.pixelHeight !== undefined
-            ? { pixelHeight: target.data.pixelHeight }
-            : {}),
-          ...(target.data.detailsVisible !== undefined
-            ? { detailsVisible: target.data.detailsVisible }
-            : {}),
         },
       }
     case 'reference':
-      return {
-        ...base,
-        type: 'reference',
-        data: {
-          title: target.data.title,
-          targetCanvasId: target.data.targetCanvasId,
-          ...(target.data.description !== undefined
-            ? { description: target.data.description }
-            : {}),
-        },
-      }
+      return { ...base, type: 'reference', data: { ...target.data } }
     case 'shape':
       return {
         ...base,
         type: 'shape',
         data: {
-          kind: target.data.kind,
-          title: target.data.title,
-          ...(target.data.contentTitle !== undefined
-            ? { contentTitle: target.data.contentTitle }
-            : {}),
-          ...(target.data.content !== undefined
-            ? { content: cloneRichText(target.data.content) }
-            : {}),
-          ...(target.data.titleAlignment !== undefined
-            ? { titleAlignment: target.data.titleAlignment }
-            : {}),
-          ...(target.data.titleMarks !== undefined
-            ? { titleMarks: [...target.data.titleMarks] }
-            : {}),
+          ...target.data,
+          ...(target.data.content !== undefined ? { content: cloneRichText(target.data.content) } : {}),
+          ...(target.data.titleMarks !== undefined ? { titleMarks: [...target.data.titleMarks] } : {}),
         },
       }
   }

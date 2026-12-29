@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { cardTypographySchema } from './noteFonts'
 
 const id = z.string().min(1)
 const text = z.string().trim().min(1)
@@ -151,7 +152,7 @@ export const nodeBaseSchema = z.object({
   updatedAt: time,
 })
 
-const targetSchema = z.object({ title: text, targetCanvasId: id, description: z.string().optional() })
+const targetSchema = z.object({ title: text, targetCanvasId: id, description: z.string().optional(), typography: cardTypographySchema.optional() })
 
 export const shapeKindSchema = z.enum(['rectangle', 'circle', 'triangle'])
 
@@ -176,6 +177,7 @@ export const nodeSchema = z.discriminatedUnion('type', [
       descriptionState: textDescriptionStateSchema.optional(),
       titleAlignment: textAlignmentSchema.optional(),
       titleMarks: z.array(titleMarkSchema).optional(),
+      typography: cardTypographySchema.optional(),
     }),
   }),
   nodeBaseSchema.extend({
@@ -184,6 +186,7 @@ export const nodeSchema = z.discriminatedUnion('type', [
       title: text,
       description: z.string(),
       titleMarks: z.array(titleMarkSchema).optional(),
+      typography: cardTypographySchema.optional(),
       caption: richTextSchema.refine((document) => document.type === 'doc').optional(),
       textExpanded: z.boolean().optional(),
       crop: imageCropSchema.optional(),
@@ -205,6 +208,7 @@ export const nodeSchema = z.discriminatedUnion('type', [
       content: richTextSchema.refine((document) => document.type === 'doc').optional(),
       titleAlignment: textAlignmentSchema.optional(),
       titleMarks: z.array(titleMarkSchema).optional(),
+      typography: cardTypographySchema.optional(),
     }),
   }),
   nodeBaseSchema.extend({ type: z.literal('subcanvas'), data: targetSchema }),

@@ -212,7 +212,7 @@ export function DeleteProjectDialog({
       onClick={handleDialogClick}
       onKeyDown={handleDialogKeyDown}
     >
-      <form className="delete-project-dialog__form" onSubmit={handleSubmit} noValidate>
+      <form className="delete-project-dialog__form" autoComplete="off" onSubmit={handleSubmit} noValidate>
         <header className="delete-project-dialog__header">
           <h2 id={titleId} className="delete-project-dialog__title">
             Excluir projeto
@@ -265,6 +265,10 @@ export function DeleteProjectDialog({
               value={typedName}
               placeholder={name}
               autoComplete="off"
+              data-1p-ignore
+              data-bwignore="true"
+              data-lpignore="true"
+              data-form-type="other"
               spellCheck={false}
               required
               disabled={isSubmitting}

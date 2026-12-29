@@ -396,6 +396,11 @@ export function ConnectionInspector({
           className="nx-rel-input"
           value={value.label}
           placeholder="Descreva a relação…"
+          autoComplete="off"
+          data-1p-ignore
+          data-bwignore="true"
+          data-lpignore="true"
+          data-form-type="other"
           onChange={(event) => onChange({ ...value, label: event.target.value })}
         />
       </div>
@@ -410,6 +415,11 @@ export function ConnectionInspector({
           rows={2}
           value={descriptionDraft}
           placeholder="Contexto ou observação da conexão…"
+          autoComplete="off"
+          data-1p-ignore
+          data-bwignore="true"
+          data-lpignore="true"
+          data-form-type="other"
           onChange={(event) => setDescriptionDraft(event.target.value)}
           onBlur={commitDescription}
           onKeyDown={handleDescriptionKeyDown}
@@ -607,6 +617,11 @@ export function ConnectionInspector({
             aria-label="Código hexadecimal da cor"
             value={hexDraft}
             maxLength={7}
+            autoComplete="off"
+            data-1p-ignore
+            data-bwignore="true"
+            data-lpignore="true"
+            data-form-type="other"
             spellCheck={false}
             onChange={(event) => handleHexChange(event.target.value)}
             onBlur={handleHexBlur}

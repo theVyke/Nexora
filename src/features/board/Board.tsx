@@ -700,7 +700,7 @@ function BoardCanvas({
   )
 
   const handleConfirmEdit = useCallback(
-    (nodeId: string, nextTitle: string, nextContent: JSONContent, titleAlignment?: TextAlignment, titleMarks?: TitleMark[]) => {
+    (nodeId: string, nextTitle: string, nextContent: JSONContent, titleAlignment?: TextAlignment, titleMarks?: TitleMark[], typography?: import('../../core/domain/noteFonts').CardTypography) => {
       const richContent = jsonContentToRichText(nextContent)
       const trimmedTitle = nextTitle.trim()
       const emptyBody = isRichTextEmpty(richContent)
@@ -712,13 +712,24 @@ function BoardCanvas({
       if (image?.type === 'image') {
         if (!trimmedTitle) return
         setEditingNodeId(null)
-        const description = emptyBody ? '' : extractPlainText(richContent).trim()
+        const legacyDescription = image.data.description.replace(/\r\n?/g, '\n')
+        const plainParagraphs = (richContent.content ?? []).map((paragraph) => {
+          if (paragraph.type !== 'paragraph' || Object.values(paragraph.attrs ?? {}).some((value) => value != null)) return null
+          const runs = paragraph.content ?? []
+          if (runs.some((run) => run.type !== 'text' || run.marks?.length)) return null
+          return runs.map((run) => run.text ?? '').join('')
+        })
+        const preservesLegacyDescription =
+          !image.data.caption && !plainParagraphs.includes(null) && plainParagraphs.join('\n') === legacyDescription
+        const description = preservesLegacyDescription
+          ? image.data.description
+          : emptyBody ? '' : extractPlainText(richContent).trim()
         const now = Date.now()
         onCommit({
           ...snapshot,
           nodes: snapshot.nodes.map((node) => node.id === nodeId && node.type === 'image'
-            ? { ...node, updatedAt: now, data: { ...node.data, title: trimmedTitle, titleMarks, description,
-                caption: emptyBody ? undefined : richContent, detailsVisible: true } }
+            ? { ...node, updatedAt: now, data: { ...node.data, title: trimmedTitle, titleMarks, typography, description,
+                caption: emptyBody || preservesLegacyDescription ? undefined : richContent, detailsVisible: true } }
             : node),
         })
         selectSingleNode(nodeId)
@@ -743,6 +754,7 @@ function BoardCanvas({
                     content: richContent,
                     titleAlignment,
                     titleMarks,
+                    typography,
                   },
                 }
               : node,
@@ -773,9 +785,10 @@ function BoardCanvas({
             updatedAt: now,
             data: {
               ...draftNode.data,
-              title: trimmedTitle,
+              title: trimmedTitle || 'Nota sem título',
               titleAlignment,
               titleMarks,
+              typography,
               content: richContent,
             },
           },
@@ -806,9 +819,10 @@ function BoardCanvas({
             updatedAt: now,
             data: {
               ...node.data,
-              title: trimmedTitle,
+              title: trimmedTitle || 'Nota sem título',
               titleAlignment,
               titleMarks,
+              typography,
               content: richContent,
             },
           }
@@ -825,9 +839,10 @@ function BoardCanvas({
             updatedAt: now,
             data: {
               ...node.data,
-              title: trimmedTitle,
+              title: trimmedTitle || 'Nota sem título',
               titleAlignment,
               titleMarks,
+              typography,
               content: richContent,
             },
           },
@@ -1707,6 +1722,23 @@ function BoardCanvas({
       }
     },
     [onCommit, updateNodeInternals, measureNodeDomHeight],
+  )
+
+  const handleUpdateLinkTypography = useCallback(
+    (nodeId: string, typography: import('../../core/domain/noteFonts').CardTypography) => {
+      const current = snapshotRef.current
+      const now = Date.now()
+      onCommit({
+        ...current,
+        nodes: current.nodes.map((node) =>
+          node.id === nodeId && (node.type === 'reference' || node.type === 'subcanvas')
+            ? { ...node, updatedAt: now, data: { ...node.data, typography } }
+            : node,
+        ),
+      })
+      window.requestAnimationFrame(() => updateNodeInternals(nodeId))
+    },
+    [onCommit, updateNodeInternals],
   )
 
   const handleUpdateNodeStyle = useCallback(
@@ -3519,6 +3551,7 @@ function BoardCanvas({
               handleApplyNodeProperties(selectedPropertyNode.id, payload)
             }
             onUpdateTitle={(title) => handleUpdateNodeTitle(selectedPropertyNode.id, title)}
+            onUpdateTypography={(typography) => handleUpdateLinkTypography(selectedPropertyNode.id, typography)}
             onUpdateStyle={(patch) => handleUpdateNodeStyle(selectedPropertyNode.id, patch)}
             onResetStyle={() => handleResetNodeStyle(selectedPropertyNode.id)}
             onBorderPreviewChange={(color) => {

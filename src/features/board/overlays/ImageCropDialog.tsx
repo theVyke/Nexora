@@ -456,7 +456,7 @@ export function ImageCropDialog({
         data-testid="image-crop-dialog"
         onClick={stop}
       >
-        <form className="nx-crop-form" onSubmit={handleSubmit} noValidate>
+        <form className="nx-crop-form" autoComplete="off" onSubmit={handleSubmit} noValidate>
           <header className="nx-crop-header">
             <h2 id={titleId} className="nx-crop-title">
               Recortar imagem

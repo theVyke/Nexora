@@ -480,6 +480,11 @@ export function TagsDialog({
                             className="nx-tags-input nx-tags-edit-input"
                             aria-label={`Renomear tag ${tag.name}`}
                             value={editingName}
+                            autoComplete="off"
+                            data-1p-ignore
+                            data-bwignore="true"
+                            data-lpignore="true"
+                            data-form-type="other"
                             disabled={isSubmitting}
                             onChange={(event) => {
                               setEditingName(event.target.value);

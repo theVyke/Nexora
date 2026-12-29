@@ -264,7 +264,7 @@ export function CanvasDialog({
       onCancel={handleDialogCancel}
       onKeyDown={handleDialogKeyDown}
     >
-      <form className="nx-rel-dialog-form" onSubmit={handleSubmit} noValidate>
+      <form className="nx-rel-dialog-form" autoComplete="off" onSubmit={handleSubmit} noValidate>
         <header className="nx-rel-header">
           <h2 id={titleId} className="nx-rel-title">
             {dialogTitle}
@@ -309,6 +309,11 @@ export function CanvasDialog({
               className="nx-rel-input"
               value={name}
               placeholder="Ex.: Armazém da Maré"
+              autoComplete="off"
+              data-1p-ignore
+              data-bwignore="true"
+              data-lpignore="true"
+              data-form-type="other"
               disabled={isSubmitting}
               aria-invalid={errorMessage !== null}
               onChange={(event) => {
@@ -335,6 +340,11 @@ export function CanvasDialog({
                 className="nx-rel-input nx-rel-search-input"
                 value={query}
                 placeholder="Filtrar por nome ou caminho…"
+                autoComplete="off"
+                data-1p-ignore
+                data-bwignore="true"
+                data-lpignore="true"
+                data-form-type="other"
                 disabled={isSubmitting}
                 onChange={(event) => setQuery(event.target.value)}
               />

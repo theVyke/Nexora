@@ -321,13 +321,13 @@
 
 .nexora-rt-h1 {
   margin: 0 0 6px;
-  font-size: 16px;
+  font-size: calc(var(--nx-note-body-size, 14px) + 2px);
   font-weight: 400;
 }
 
 .nexora-rt-h2 {
   margin: 0 0 6px;
-  font-size: 15px;
+  font-size: calc(var(--nx-note-body-size, 14px) + 1px);
   font-weight: 400;
 }
 
@@ -441,17 +441,18 @@
   -webkit-mask-image: none;
 }
 
+.nexora-image-card[data-editing="true"] .nexora-image-details {
+  position: static;
+  overflow: visible;
+}
+
+.nexora-image-editor .nexora-note-editor {
+  position: static;
+}
+
 .nexora-image-editor .nexora-note-editor-card {
   border: 0;
   border-radius: 0 0 5px 5px;
-}
-
-.nexora-image-editor .nexora-note-editor-formatbar {
-  position: relative;
-  left: auto;
-  bottom: auto;
-  max-width: 100%;
-  margin: 0 0 8px;
 }
 
 .nexora-image-details-content {
@@ -624,7 +625,7 @@
 
 .nexora-shape-body,
 .nexora-shape-editor :is(.nexora-note-editor-content, .nexora-note-editor-placeholder) {
-  font-size: clamp(10px, 6.5cqw, 14px);
+  font-size: var(--nx-note-body-size, clamp(10px, 6.5cqw, 14px));
   line-height: 1.45;
 }
 
@@ -774,6 +775,7 @@
 
 .nexora-reference-title {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 16px;
   font-weight: 500;
   line-height: 22px;
@@ -782,6 +784,7 @@
 
 .nexora-reference-desc {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 13.5px;
   line-height: 19px;
   color: var(--nexora-on-surface, #dcdbdb);
@@ -1929,3 +1932,11 @@
     animation: none;
   }
 }
+.nexora-note-body,
+.nexora-free-body {
+  font-size: var(--nx-note-body-size, 14px);
+  line-height: 1.5;
+}
+:is(.nexora-note-body, .nexora-free-body) .nexora-rt-h1 { font-size: calc(1em + 2px); }
+:is(.nexora-note-body, .nexora-free-body) .nexora-rt-h2 { font-size: calc(1em + 1px); }
+:is(.nexora-note-body, .nexora-free-body) .nexora-rt-h3 { font-size: 1em; }

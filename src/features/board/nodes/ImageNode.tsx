@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
 import type { Node, NodeProps } from '@xyflow/react'
 import { richTextDocument, type RichText } from '../../../core/domain/canvas'
+import { cardTextStyle } from '../../tools/cardTextStyle'
 import { NoteEditor } from '../../tools/NoteEditor'
 import { getTitleMarkStyle } from '../../tools/titleFormatting'
 import { useImageSource } from '../ImageRepository'
@@ -80,7 +81,7 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
       return () => observer.disconnect()
     }
     return undefined
-  }, [showDetails, record.width, imageData.title, imageData.description, caption])
+  }, [showDetails, isEditing, record.width, imageData.title, imageData.description, caption])
 
   const hasMoreDetails =
     showDetails && detailsContentHeight > IMAGE_DETAILS_PREVIEW_MAX_HEIGHT + 1
@@ -240,8 +241,12 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
                 imageMode
                 requireTitle
                 enableTitleMarks
+                enableTypography
+                typography={record.data.typography}
+                titleStyle={titleStyle}
+                bodyStyle={bodyStyle}
                 titleMarks={imageData.titleMarks}
-                onConfirm={(title, content, _alignment, marks) => callbacks.onConfirmEdit(record.id, title, content, undefined, marks)}
+                onConfirm={(title, content, _alignment, marks, typography) => callbacks.onConfirmEdit(record.id, title, content, undefined, marks, typography)}
                 onCancel={() => callbacks.onCancelEdit(record.id)}
               />
             </div>
@@ -255,16 +260,16 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
                 callbacks.onStartEdit(record.id)
               }}
             >
-            <h3 className="nexora-image-title" style={{ ...titleStyle, ...getTitleMarkStyle(imageData.titleMarks) }}>
+            <h3 className="nexora-image-title" style={{ ...titleStyle, ...cardTextStyle(record.data.typography, 'title'), ...getTitleMarkStyle(imageData.titleMarks) }}>
               {imageData.title}
             </h3>
             {hasRichCaption && caption ? (
-              <div className="nexora-image-caption" style={bodyStyle}>
+              <div className="nexora-image-caption" style={{ ...bodyStyle, ...cardTextStyle(record.data.typography, 'body') }}>
                 <RichTextView document={caption} />
               </div>
             ) : (
               hasPlainDescription && (
-                <p className="nexora-image-desc" style={bodyStyle}>
+                <p className="nexora-image-desc" style={{ ...bodyStyle, ...cardTextStyle(record.data.typography, 'body') }}>
                   {imageData.description}
                 </p>
               )
@@ -279,6 +284,7 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
           src={src}
           title={imageData.title}
           titleMarks={imageData.titleMarks}
+          typography={record.data.typography}
           description={imageData.description}
           {...(caption !== undefined ? { caption } : {})}
           {...(crop !== undefined ? { crop } : {})}

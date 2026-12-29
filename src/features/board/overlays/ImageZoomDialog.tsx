@@ -10,6 +10,8 @@ import {
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import type { RichText, TitleMark } from '../../../core/domain/canvas'
+import type { CardTypography } from '../../../core/domain/noteFonts'
+import { cardTextStyle } from '../../tools/cardTextStyle'
 import { getTitleMarkStyle } from '../../tools/titleFormatting'
 import { isRichTextEmpty, RichTextView } from '../richText'
 import './ImageZoomDialog.css'
@@ -25,6 +27,7 @@ export type ImageZoomDialogProps = {
   src: string
   title: string
   titleMarks?: TitleMark[]
+  typography?: CardTypography | undefined
   description: string
   caption?: RichText
   crop?: ImageCropRect
@@ -85,6 +88,7 @@ export function ImageZoomDialog({
   src,
   title,
   titleMarks,
+  typography,
   description,
   caption,
   crop,
@@ -223,7 +227,7 @@ export function ImageZoomDialog({
       >
         <header className="nx-image-zoom-header">
           <div className="nx-image-zoom-meta">
-            <h2 id={titleId} className="nx-image-zoom-title" style={getTitleMarkStyle(titleMarks)}>
+            <h2 id={titleId} className="nx-image-zoom-title" style={{ ...cardTextStyle(typography, 'title'), ...getTitleMarkStyle(titleMarks) }}>
               {trimmedTitle}
             </h2>
             {displayWidth !== null && displayHeight !== null && (
@@ -285,11 +289,11 @@ export function ImageZoomDialog({
         {hasFooter && (
           <footer className="nx-image-zoom-footer">
             {hasRichCaption && caption ? (
-              <div id={descId} className="nx-image-zoom-rich" data-testid="image-zoom-rich-caption">
+              <div id={descId} className="nx-image-zoom-rich" style={cardTextStyle(typography, 'body')} data-testid="image-zoom-rich-caption">
                 <RichTextView document={caption} />
               </div>
             ) : (
-              <p id={descId} className="nx-image-zoom-desc">
+              <p id={descId} className="nx-image-zoom-desc" style={cardTextStyle(typography, 'body')}>
                 {trimmedDesc}
               </p>
             )}

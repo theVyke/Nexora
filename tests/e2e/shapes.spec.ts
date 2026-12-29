@@ -260,6 +260,41 @@ test.describe('F04.3–F04.4 — Formas, histórico e backup em projeto pessoal'
     expect(errors).toEqual([]);
   });
 
+  test('ajusta título e corpo da forma sem alterar seu nome de indexação', async ({ page }) => {
+    await startProject(page, 'Tipografia em formas');
+    await createRectangleByClick(page, { x: 340, y: 240 });
+    const card = shapeCards(page, 'rectangle');
+    await card.click();
+    const properties = page.getByRole('button', { name: 'Propriedades', exact: true });
+    if (await properties.getAttribute('aria-pressed') === 'false') await properties.click();
+    await page.getByLabel('Nome de indexação').fill('Nome para busca');
+    await page.getByLabel('Nome de indexação').press('Tab');
+    await page.keyboard.press('Escape');
+    await card.dblclick();
+
+    const title = page.getByRole('textbox', { name: 'Título da forma' });
+    const body = page.getByRole('textbox', { name: 'Conteúdo da forma' });
+    await title.fill('Título interno');
+    await body.fill('Texto interno');
+    await page.getByRole('button', { name: 'Tipografia', exact: true }).click();
+    await page.getByRole('button', { name: 'Tamanho do título Padrão' }).click();
+    await page.getByRole('button', { name: '24 px', exact: true }).click();
+    await page.getByRole('button', { name: 'Corpo Inter' }).click();
+    await page.getByRole('button', { name: 'IBM Plex Mono' }).click();
+    const more = card.getByRole('button', { name: 'Mais', exact: true });
+    await more.click();
+    await body.click();
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await body.press('Control+Enter');
+
+    await expect(card).toHaveAttribute('aria-label', 'Nome para busca');
+    await expect(card.getByTestId('shape-content-title')).toHaveCSS('font-size', '24px');
+    await expect(card.getByTestId('shape-content-body')).toHaveCSS('font-family', /IBM Plex Mono/);
+    await waitForSaved(page);
+    await page.reload();
+    await expect(card.getByTestId('shape-content-title')).toHaveCSS('font-size', '24px');
+  });
+
   test('persiste formas e nota estilizada após recarga e preserva no backup export/import', async ({
     page,
     browser,

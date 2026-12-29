@@ -9,6 +9,8 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react'
+import type { CardTypography } from '../../../core/domain/noteFonts'
+import { CardTypographyPanel, type TypographyField } from '../../tools/CardTypographyPanel'
 import { AlertTriangle, Check, Lock, RotateCcw, Unlock, X } from 'lucide-react'
 import type {
   ImageNodeRecord,
@@ -79,6 +81,7 @@ export type NodeInspectorProps = {
     changedAxis?: 'width' | 'height'
   }) => void
   onUpdateTitle: (title: string) => void
+  onUpdateTypography?: (typography: CardTypography) => void
   onUpdateImage?: (changes: {
     title?: string
     description?: string
@@ -337,6 +340,10 @@ function ColorField({
           value={draft}
           maxLength={7}
           autoComplete="off"
+          data-1p-ignore
+          data-bwignore="true"
+          data-lpignore="true"
+          data-form-type="other"
           spellCheck={false}
           onChange={(event) => updateColor(event.target.value, false)}
           onBlur={() => {
@@ -512,12 +519,16 @@ export function NodeInspector({
   onApplyProperties,
   onMove,
   onUpdateTitle,
+  onUpdateTypography,
   onUpdateImage,
   onUpdateStyle,
   onResetStyle,
   onBorderPreviewChange,
   onClose,
 }: NodeInspectorProps) {
+  const [typographyOpen, setTypographyOpen] = useState(false)
+  const [typographyField, setTypographyField] = useState<TypographyField | null>(null)
+  const typographyTrigger = useRef<HTMLButtonElement>(null)
   const headingId = useId()
   const titleId = useId()
   const detailsToggleId = useId()
@@ -566,6 +577,16 @@ export function NodeInspector({
     if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
       event.preventDefault()
       event.stopPropagation()
+      if (typographyOpen) {
+        if (typographyField) {
+          typographyTrigger.current?.parentElement?.querySelector<HTMLButtonElement>(`[data-font-field="${typographyField}"]`)?.focus()
+          setTypographyField(null)
+        } else {
+          setTypographyOpen(false)
+          typographyTrigger.current?.focus()
+        }
+        return
+      }
       onClose()
       return
     }
@@ -694,7 +715,7 @@ export function NodeInspector({
         </button>
       </header>
 
-      <form className="nx-node-inspector-form" onSubmit={handleApplyForm}>
+      <form className="nx-node-inspector-form" autoComplete="off" onSubmit={handleApplyForm}>
         {record.type !== 'image' && <div className="nx-node-inspector-field">
           <label htmlFor={titleId} className="nx-node-inspector-label">
             {record.type === 'shape' ? 'Nome de indexação' : 'Título'}
@@ -704,6 +725,11 @@ export function NodeInspector({
             type="text"
             className="nx-node-inspector-input"
             value={titleDraft}
+            autoComplete="off"
+            data-1p-ignore
+            data-bwignore="true"
+            data-lpignore="true"
+            data-form-type="other"
             placeholder={
               record.type === 'text'
                 ? 'Nota sem título'
@@ -715,6 +741,29 @@ export function NodeInspector({
             onBlur={handleTitleBlur}
           />
         </div>}
+
+        {onUpdateTypography && (record.type === 'subcanvas' || record.type === 'reference') && (
+          <div className="nx-node-inspector-field">
+            <button ref={typographyTrigger} type="button" className="nx-node-inspector-typography"
+              aria-expanded={typographyOpen}
+              onClick={() => {
+                setTypographyField(null)
+                setTypographyOpen(!typographyOpen)
+              }}>
+              <span aria-hidden="true">Aa</span> Tipografia
+            </button>
+            {typographyOpen && (
+              <CardTypographyPanel inline
+                value={record.data.typography}
+                field={typographyField}
+                onFieldChange={setTypographyField}
+                onChange={onUpdateTypography}
+                bodyLabel="Descrição"
+                titleOnly={record.type === 'subcanvas' || !record.data.description?.trim()}
+              />
+            )}
+          </div>
+        )}
 
         <div className="nx-node-inspector-dimensions">
           <div className="nx-node-inspector-field">

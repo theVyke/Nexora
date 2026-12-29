@@ -120,6 +120,37 @@ function makeTextNode(overrides: Partial<TextNodeRecord> = {}): TextNodeRecord {
 }
 
 describe('contrato C2 em domínio e backup (compatibilidade legada)', () => {
+  test('preserva fontes por nota e IDs desconhecidos ao exportar e importar', () => {
+    const note = makeTextNode()
+    note.data.typography = { titleFontId: 'cloister-black', bodyFontId: 'fonte-futura' }
+    const json = serializeWorkspaceBackup(makeWorkspace(), [makeBaseSnapshot([note])], STAMP)
+    const restored = parseWorkspaceBackup(json).canvases[0]?.nodes[0]
+    expect(restored?.type).toBe('text')
+    if (restored?.type === 'text') expect(restored.data.typography).toEqual(note.data.typography)
+    expect(nodeSchema.parse(note)).toEqual(note)
+  })
+  test('preserva tamanho e família nos cards de imagem, forma e vínculo após restaurar', () => {
+    const { data: _data, ...base } = makeTextNode()
+    const typography = {
+      titleFontId: 'cloister-black', bodyFontId: 'source-serif-4', titleFontSize: 28, bodyFontSize: 16,
+    }
+    const cards: CanvasSnapshot['nodes'] = [
+      { ...base, id: 'foto', type: 'image', data: { title: 'Foto', description: 'Legenda legada', typography } },
+      { ...base, id: 'forma', type: 'shape', data: { title: 'Nome indexado', kind: 'triangle', contentTitle: 'Título interno', typography } },
+      { ...base, id: 'subcanvas', type: 'subcanvas', data: { title: 'Subcanvas', targetCanvasId: 'filho', typography } },
+      { ...base, id: 'referencia', type: 'reference', data: { title: 'Referência', targetCanvasId: 'filho', description: 'Descrição', typography } },
+    ]
+    const parent = makeBaseSnapshot(cards)
+    const child = {
+      ...makeBaseSnapshot([]),
+      canvas: { ...parent.canvas, id: 'filho', parentCanvasId: parent.canvas.id },
+    }
+    const json = serializeWorkspaceBackup(makeWorkspace(), [parent, child], STAMP)
+    const restored = parseWorkspaceBackup(json)
+    expect(restored.canvases[0]?.nodes).toEqual(cards)
+    expect(cards.map((card) => nodeSchema.parse(card))).toEqual(cards)
+  })
+
   test('aceita backup legado sem bodyColor, titleColor ou descriptionState sem alterar os campos ausentes', () => {
     const legacyBackup = {
       format: BACKUP_FORMAT,

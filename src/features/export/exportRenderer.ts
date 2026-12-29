@@ -6,6 +6,7 @@ import type {
   ShapeNodeRecord,
   SubcanvasCard,
   TextNodeRecord,
+  TitleMark,
 } from '../../core/domain/canvas'
 import { hexToRgb } from '../board/contrast'
 import { getTriangleVertices } from '../board/edges/shapeGeometry'
@@ -25,6 +26,8 @@ import {
   type PdfLayout,
 } from './exportLayout'
 import {
+  estimatePlainTextHeight,
+  estimateRichTextHeight,
   getExportNodeColors,
   type ExportAssets,
   type ExportBackground,
@@ -34,6 +37,7 @@ import {
   type ExportedNode,
 } from './exportScene'
 import { buildPdf, deflate, rgbaToRgb, type PdfPageInput } from './pdfWriter'
+import { noteFontFamily } from '../../core/domain/noteFonts'
 
 const FONT_SANS = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif'
 const FONT_MONO = '"Cascadia Code", Consolas, "Courier New", monospace'
@@ -121,10 +125,10 @@ function extractRuns(node: RichText, inherited: Omit<TextRun, 'text'> = {}): Tex
   return node.content.flatMap((child) => extractRuns(child, next))
 }
 
-function makeFont(size: number, run: Omit<TextRun, 'text'>, baseWeight = 400): string {
+function makeFont(size: number, run: Omit<TextRun, 'text'>, baseWeight = 400, baseFamily = FONT_SANS): string {
   const style = run.italic ? 'italic ' : ''
   const weight = run.bold ? 700 : baseWeight
-  const family = run.code ? FONT_MONO : FONT_SANS
+  const family = run.code ? FONT_MONO : baseFamily
   return `${style}${weight} ${size}px ${family}`
 }
 
@@ -138,6 +142,7 @@ function drawWrappedPlainText(
   font: string,
   color: string,
   align: CanvasTextAlign = 'left',
+  strike = false,
 ): number {
   ctx.save()
   ctx.font = font
@@ -145,30 +150,61 @@ function drawWrappedPlainText(
   ctx.textBaseline = 'top'
   ctx.textAlign = align
 
-  const paragraphs = text.split('\n')
   let cursorY = y
-
+  const drawLine = (line: string) => {
+    ctx.fillText(line, x, cursorY)
+    if (strike) {
+      const width = ctx.measureText(line).width
+      const start = align === 'center' ? x - width / 2 : align === 'right' ? x - width : x
+      ctx.fillRect(start, cursorY + lineHeight * 0.45, width, Math.max(1, lineHeight / 18))
+    }
+    cursorY += lineHeight
+  }
+  const paragraphs = text.split('\n')
   for (const paragraph of paragraphs) {
-    const words = paragraph.split(/(\s+)/)
     let line = ''
-    for (const word of words) {
-      const candidate = line + word
-      if (line && ctx.measureText(candidate).width > maxWidth) {
-        ctx.fillText(line.trimEnd(), x, cursorY)
-        cursorY += lineHeight
-        line = word.trimStart()
-      } else {
-        line = candidate
+    for (const word of paragraph.split(/(\s+)/)) {
+      if (line && ctx.measureText(line + word).width > maxWidth) {
+        drawLine(line.trimEnd())
+        line = ''
+      }
+      const nextWord = line ? word : word.trimStart()
+      if (ctx.measureText(nextWord).width <= maxWidth) {
+        line += nextWord
+        continue
+      }
+      for (const character of nextWord) {
+        if (line && ctx.measureText(line + character).width > maxWidth) {
+          drawLine(line)
+          line = ''
+        }
+        line += character
       }
     }
-    if (line.length > 0 || paragraphs.length > 1) {
-      ctx.fillText(line.trimEnd(), x, cursorY)
-      cursorY += lineHeight
-    }
+    if (line.length > 0 || paragraphs.length > 1) drawLine(line.trimEnd())
   }
 
   ctx.restore()
   return cursorY
+}
+
+function drawCardTitle(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  box: { x: number; y: number; width: number },
+  style: {
+    size: number; family: string; color: string; weight: number
+    marks?: TitleMark[] | undefined
+    align?: 'left' | 'center' | 'right' | undefined
+  },
+): number {
+  const { size, family, color, weight, marks, align = 'left' } = style
+  const x = align === 'center' ? box.x + box.width / 2 : align === 'right' ? box.x + box.width : box.x
+  return drawWrappedPlainText(
+    ctx, text, x, box.y, box.width, size * 1.4,
+    makeFont(size, { bold: marks?.includes('bold'), italic: marks?.includes('italic') }, weight, family),
+    color, align, marks?.includes('strike'),
+  )
 }
 
 function drawRichRuns(
@@ -182,6 +218,8 @@ function drawRichRuns(
   baseColor: string,
   isLight: boolean,
   baseWeight = 400,
+  baseFamily = FONT_SANS,
+  align: CanvasTextAlign = 'left',
 ): number {
   // Tokeniza mantendo espaços para quebra de linha fiel.
   type Token = TextRun & { width: number }
@@ -191,79 +229,86 @@ function drawRichRuns(
     const parts = run.text.split(/(\n|\s+)/)
     for (const part of parts) {
       if (!part) continue
-      ctx.font = makeFont(fontSize, run, baseWeight)
+      ctx.font = makeFont(fontSize, run, baseWeight, baseFamily)
       const width = part === '\n' ? 0 : ctx.measureText(part).width
       tokens.push({ ...run, text: part, width })
     }
   }
 
-  let cursorX = startX
-  let cursorY = startY
-  const rightLimit = startX + maxWidth
+  const lines: Token[][] = [[]]
+  let lineWidth = 0
+  for (const token of tokens) {
+    const space = /^\s+$/.test(token.text)
+    const width = token.width + (token.code ? 6 : 0)
+    if (token.text === '\n' || (!space && lineWidth > 0 && lineWidth + width > maxWidth)) {
+      lines.push([])
+      lineWidth = 0
+    }
+    if (token.text !== '\n' && (!space || lineWidth > 0)) {
+      lines[lines.length - 1]!.push(token)
+      lineWidth += width
+    }
+  }
 
   ctx.save()
   ctx.textBaseline = 'top'
   ctx.textAlign = 'left'
 
-  for (const token of tokens) {
-    if (token.text === '\n') {
-      cursorX = startX
-      cursorY += lineHeight
-      continue
-    }
-    const isSpace = /^\s+$/.test(token.text)
-    if (!isSpace && cursorX > startX && cursorX + token.width > rightLimit) {
-      cursorX = startX
-      cursorY += lineHeight
-    }
-    if (isSpace && cursorX === startX) {
-      continue
-    }
+  let cursorY = startY
+  for (const line of lines) {
+    while (line.length && /^\s+$/.test(line[line.length - 1]!.text)) line.pop()
+    const remaining = Math.max(0, maxWidth - line.reduce((width, token) =>
+      width + token.width + (token.code ? 6 : 0), 0))
+    let cursorX = startX + (align === 'center' ? remaining / 2 : align === 'right' ? remaining : 0)
 
-    ctx.font = makeFont(fontSize, token, baseWeight)
-    const padX = token.code ? 3 : 0
+    for (const token of line) {
+      const isSpace = /^\s+$/.test(token.text)
+      ctx.font = makeFont(fontSize, token, baseWeight, baseFamily)
+      const padX = token.code ? 3 : 0
 
-    if (token.highlight && !isSpace) {
-      ctx.fillStyle =
-        typeof token.highlight === 'string'
-          ? token.highlight
-          : isLight
-            ? 'rgba(239, 178, 3, 0.35)'
-            : 'rgba(239, 178, 3, 0.32)'
-      ctx.fillRect(cursorX - 1, cursorY, token.width + 2, fontSize + 3)
-    } else if (token.code && !isSpace) {
-      ctx.fillStyle = isLight ? 'rgba(25, 25, 24, 0.08)' : 'rgba(255, 255, 255, 0.1)'
-      drawRoundedRectPath(ctx, cursorX - 1, cursorY, token.width + padX * 2, fontSize + 3, 3)
-      ctx.fill()
+      if (token.highlight && !isSpace) {
+        ctx.fillStyle =
+          typeof token.highlight === 'string'
+            ? token.highlight
+            : isLight
+              ? 'rgba(239, 178, 3, 0.35)'
+              : 'rgba(239, 178, 3, 0.32)'
+        ctx.fillRect(cursorX - 1, cursorY, token.width + 2, fontSize + 3)
+      } else if (token.code && !isSpace) {
+        ctx.fillStyle = isLight ? 'rgba(25, 25, 24, 0.08)' : 'rgba(255, 255, 255, 0.1)'
+        drawRoundedRectPath(ctx, cursorX - 1, cursorY, token.width + padX * 2, fontSize + 3, 3)
+        ctx.fill()
+      }
+
+      const fill = token.link ? LINK_COLOR : baseColor
+      ctx.fillStyle = fill
+      ctx.fillText(token.text, cursorX + padX, cursorY + 1)
+
+      if ((token.underline || token.link) && !isSpace) {
+        ctx.strokeStyle = fill
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(cursorX + padX, cursorY + fontSize + 2)
+        ctx.lineTo(cursorX + padX + token.width, cursorY + fontSize + 2)
+        ctx.stroke()
+      }
+
+      if (token.strike && !isSpace) {
+        ctx.strokeStyle = fill
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(cursorX + padX, cursorY + fontSize * 0.58)
+        ctx.lineTo(cursorX + padX + token.width, cursorY + fontSize * 0.58)
+        ctx.stroke()
+      }
+
+      cursorX += token.width + padX * 2
     }
-
-    const fill = token.link ? LINK_COLOR : baseColor
-    ctx.fillStyle = fill
-    ctx.fillText(token.text, cursorX + padX, cursorY + 1)
-
-    if ((token.underline || token.link) && !isSpace) {
-      ctx.strokeStyle = fill
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(cursorX + padX, cursorY + fontSize + 2)
-      ctx.lineTo(cursorX + padX + token.width, cursorY + fontSize + 2)
-      ctx.stroke()
-    }
-
-    if (token.strike && !isSpace) {
-      ctx.strokeStyle = fill
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(cursorX + padX, cursorY + fontSize * 0.58)
-      ctx.lineTo(cursorX + padX + token.width, cursorY + fontSize * 0.58)
-      ctx.stroke()
-    }
-
-    cursorX += token.width + padX * 2
+    cursorY += lineHeight
   }
 
   ctx.restore()
-  return cursorY + lineHeight
+  return cursorY
 }
 
 function drawRichTextDocument(
@@ -275,11 +320,15 @@ function drawRichTextDocument(
   fontSize: number,
   color: string,
   isLight: boolean,
+  baseFamily = FONT_SANS,
+  defaultAlignment: CanvasTextAlign = 'left',
 ): number {
   let cursorY = y
   const baseLineHeight = Math.round(fontSize * 1.48)
 
   const renderBlock = (block: RichText, bx: number, bw: number): void => {
+    const declared = block.attrs?.textAlign
+    const align = declared === 'center' || declared === 'right' || declared === 'left' ? declared : defaultAlignment
     switch (block.type) {
       case 'doc': {
         for (const child of block.content ?? []) {
@@ -302,6 +351,8 @@ function drawRichTextDocument(
           color,
           isLight,
           400,
+          baseFamily,
+          align,
         )
         cursorY += 4
         break
@@ -311,7 +362,7 @@ function drawRichTextDocument(
         if (runs.length === 0) {
           cursorY += Math.round(baseLineHeight * 0.5)
         } else {
-          cursorY = drawRichRuns(ctx, runs, bx, cursorY, bw, fontSize, baseLineHeight, color, isLight)
+          cursorY = drawRichRuns(ctx, runs, bx, cursorY, bw, fontSize, baseLineHeight, color, isLight, 400, baseFamily, align)
           cursorY += 4
         }
         break
@@ -324,7 +375,7 @@ function drawRichTextDocument(
           const marker = ordered ? `${index + 1}.` : '•'
           const indent = ordered ? 20 : 14
           ctx.save()
-          ctx.font = `500 ${fontSize}px ${FONT_SANS}`
+          ctx.font = `500 ${fontSize}px ${baseFamily}`
           ctx.fillStyle = color
           ctx.textBaseline = 'top'
           ctx.fillText(marker, bx + 2, cursorY + 1)
@@ -376,7 +427,7 @@ function drawRichTextDocument(
       default: {
         const runs = extractRuns(block)
         if (runs.length > 0) {
-          cursorY = drawRichRuns(ctx, runs, bx, cursorY, bw, fontSize, baseLineHeight, color, isLight)
+          cursorY = drawRichRuns(ctx, runs, bx, cursorY, bw, fontSize, baseLineHeight, color, isLight, 400, baseFamily, align)
           cursorY += 4
         }
       }
@@ -588,17 +639,16 @@ function drawTextNode(ctx: CanvasRenderingContext2D, item: ExportedNode, isLight
   let cursorY = rect.y + padY
 
   const title = record.data.title.trim()
+  const titleSize = record.data.typography?.titleFontSize ?? 15
   if (title.length > 0) {
-    cursorY = drawWrappedPlainText(
-      ctx,
-      title,
-      rect.x + padX,
-      cursorY,
-      innerWidth,
-      21,
-      `600 15px ${FONT_SANS}`,
-      titleColor,
-    )
+    cursorY = drawCardTitle(ctx, title, { x: rect.x + padX, y: cursorY, width: innerWidth }, {
+      size: titleSize,
+      family: noteFontFamily(record.data.typography?.titleFontId),
+      color: titleColor,
+      weight: 600,
+      marks: record.data.titleMarks,
+      align: record.data.titleAlignment,
+    })
   }
 
   if (!isHidden) {
@@ -626,9 +676,10 @@ function drawTextNode(ctx: CanvasRenderingContext2D, item: ExportedNode, isLight
         rect.x + padX,
         cursorY,
         innerWidth,
-        14,
+        record.data.typography?.bodyFontSize ?? 14,
         bodyColor,
         isLight,
+        noteFontFamily(record.data.typography?.bodyFontId),
       )
       ctx.restore()
     }
@@ -680,17 +731,42 @@ function drawShapeNode(ctx: CanvasRenderingContext2D, item: ExportedNode, isLigh
     ctx.stroke()
   }
 
-  const title = record.data.title.trim()
-  if (title.length > 0) {
-    const centerY =
-      record.data.kind === 'triangle'
-        ? rect.y + rect.height * 0.64
-        : rect.y + rect.height / 2
-    ctx.font = `600 14px ${FONT_SANS}`
-    ctx.fillStyle = titleColor
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(title, rect.x + rect.width / 2, centerY, Math.max(30, rect.width - 24))
+  ctx.clip()
+  const { kind, contentTitle, content, typography } = record.data
+  const clearance = Math.min(rect.width * 0.02, 8)
+  const insetX = kind === 'triangle' ? rect.width * 0.25 + clearance
+    : kind === 'circle' ? rect.width * 0.15 + clearance : Math.min(rect.width * 0.05, 12)
+  const insetTop = kind === 'triangle' ? rect.height * 0.5
+    : kind === 'circle' ? rect.height * 0.15 + clearance : Math.min(rect.height * 0.08, 12)
+  const insetBottom = kind === 'triangle' ? Math.min(rect.height * 0.05, 10) : insetTop
+  const x = rect.x + insetX
+  const width = Math.max(1, rect.width - insetX * 2)
+  const height = Math.max(0, rect.height - insetTop - insetBottom)
+  const titleSize = typography?.titleFontSize ?? Math.min(15, Math.max(11, width * 0.075))
+  const bodySize = typography?.bodyFontSize ?? Math.min(14, Math.max(10, width * 0.065))
+  const title = contentTitle?.trim()
+  const hasBody = content && !isRichTextEmpty(content)
+  const titleHeight = title ? estimatePlainTextHeight(title, width, titleSize) : 0
+  const bodyHeight = hasBody ? estimateRichTextHeight(content, width, bodySize) : 0
+  const gap = title && hasBody ? 5 : 0
+  const top = rect.y + insetTop
+  let cursorY = top + Math.max(0, (height - titleHeight - bodyHeight - gap) / 2)
+  ctx.beginPath()
+  ctx.rect(x, top, width, height)
+  ctx.clip()
+  if (title) {
+    cursorY = drawCardTitle(ctx, title, { x, y: cursorY, width }, {
+      size: titleSize, color: titleColor, weight: 500,
+      family: typography ? noteFontFamily(typography.titleFontId) : FONT_SANS,
+      marks: record.data.titleMarks,
+      align: record.data.titleAlignment ?? 'center',
+    })
+  }
+  if (hasBody) {
+    drawRichTextDocument(
+      ctx, content, x, cursorY + gap, width, bodySize,
+      style.bodyColor, isLight, typography ? noteFontFamily(typography.bodyFontId) : FONT_SANS, 'center',
+    )
   }
 
   ctx.restore()
@@ -757,40 +833,23 @@ function drawImageNode(
     ctx.clip()
 
     let cursorY = detailsY + 12
-    cursorY = drawWrappedPlainText(
-      ctx,
-      imageData.title,
-      rect.x + padX,
-      cursorY,
-      innerWidth,
-      20,
-      `${imageData.titleMarks?.includes('bold') ? 700 : 400} 14px ${FONT_SANS}`,
-      titleColor,
-    )
-    cursorY += 4
+    const typography = imageData.typography
+    const bodySize = typography?.bodyFontSize ?? 14
+    const bodyFamily = typography ? noteFontFamily(typography.bodyFontId) : FONT_SANS
+    cursorY = drawCardTitle(ctx, imageData.title, { x: rect.x + padX, y: cursorY, width: innerWidth }, {
+      size: typography?.titleFontSize ?? 16,
+      family: typography ? noteFontFamily(typography.titleFontId) : FONT_SANS,
+      color: titleColor,
+      weight: 400,
+      marks: imageData.titleMarks,
+    })
+    cursorY += 6
 
     if (imageData.caption && !isRichTextEmpty(imageData.caption)) {
-      drawRichTextDocument(
-        ctx,
-        imageData.caption,
-        rect.x + padX,
-        cursorY,
-        innerWidth,
-        13,
-        bodyColor,
-        isLight,
-      )
+      drawRichTextDocument(ctx, imageData.caption, rect.x + padX, cursorY, innerWidth, bodySize, bodyColor, isLight, bodyFamily)
     } else if (imageData.description.trim().length > 0) {
-      drawWrappedPlainText(
-        ctx,
-        imageData.description,
-        rect.x + padX,
-        cursorY,
-        innerWidth,
-        19,
-        `400 13px ${FONT_SANS}`,
-        bodyColor,
-      )
+      drawWrappedPlainText(ctx, imageData.description, rect.x + padX, cursorY, innerWidth,
+        bodySize * 1.5, `400 ${bodySize}px ${bodyFamily}`, bodyColor)
     }
 
     // Indicação de continuação quando a prévia está truncada a 144 px (Decisão 2 / M16)
@@ -911,8 +970,10 @@ function drawSubcanvasNode(
   const record = item.record as SubcanvasCard
   const { rect } = item
   const style = getExportNodeColors(record, isLight ? 'light' : 'dark')
-  const footerH = 52
-  const previewH = Math.max(40, rect.height - footerH)
+  const typography = record.data.typography
+  const titleSize = typography?.titleFontSize ?? 16
+  const footerH = Math.max(52, titleSize * 1.4 + 34)
+  const previewH = Math.max(0, rect.height - footerH)
 
   ctx.save()
   drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
@@ -946,15 +1007,22 @@ function drawSubcanvasNode(
     : isLight
       ? '#191918'
       : '#FFFFFF'
-  ctx.font = `600 14px ${FONT_SANS}`
+  ctx.font = `500 ${titleSize}px ${typography ? noteFontFamily(typography.titleFontId) : FONT_SANS}`
   ctx.fillStyle = titleColor
   ctx.textAlign = 'left'
   ctx.textBaseline = 'top'
-  ctx.fillText(record.data.title, rect.x + 14, rect.y + previewH + 10, rect.width - 28)
+  const maxWidth = Math.max(1, rect.width - 28)
+  let title = record.data.title
+  if (ctx.measureText(title).width > maxWidth) {
+    const characters = [...title]
+    while (characters.length && ctx.measureText(`${characters.join('')}…`).width > maxWidth) characters.pop()
+    title = `${characters.join('')}…`
+  }
+  ctx.fillText(title, rect.x + 14, rect.y + previewH + 10)
 
   ctx.font = `500 11px ${FONT_SANS}`
   ctx.fillStyle = isLight ? '#5F5E59' : '#9B9A95'
-  ctx.fillText('Subcanvas', rect.x + 14, rect.y + previewH + 30)
+  ctx.fillText('Subcanvas', rect.x + 14, rect.y + previewH + 12 + titleSize * 1.4)
 
   ctx.restore()
 
@@ -993,29 +1061,21 @@ function drawReferenceNode(ctx: CanvasRenderingContext2D, item: ExportedNode, is
   ctx.textBaseline = 'top'
   ctx.fillText('Referência', rect.x + 14, rect.y + 12)
 
-  let cursorY = drawWrappedPlainText(
-    ctx,
-    record.data.title,
-    rect.x + 14,
-    rect.y + 30,
-    Math.max(40, rect.width - 28),
-    20,
-    `600 14px ${FONT_SANS}`,
-    titleColor,
-  )
+  ctx.clip()
+  const typography = record.data.typography
+  const innerWidth = Math.max(1, rect.width - 28)
+  const cursorY = drawCardTitle(ctx, record.data.title, { x: rect.x + 14, y: rect.y + 30, width: innerWidth }, {
+    size: typography?.titleFontSize ?? 16,
+    family: typography ? noteFontFamily(typography.titleFontId) : FONT_SANS,
+    color: titleColor,
+    weight: 500,
+  })
 
-  if (record.data.description && record.data.description.trim().length > 0) {
-    cursorY += 4
-    drawWrappedPlainText(
-      ctx,
-      record.data.description,
-      rect.x + 14,
-      cursorY,
-      Math.max(40, rect.width - 28),
-      18,
-      `400 12px ${FONT_SANS}`,
-      isLight ? '#5F5E59' : '#B5B4AF',
-    )
+  if (record.data.description?.trim()) {
+    const bodySize = typography?.bodyFontSize ?? 13.5
+    const bodyFamily = typography ? noteFontFamily(typography.bodyFontId) : FONT_SANS
+    drawWrappedPlainText(ctx, record.data.description, rect.x + 14, cursorY + 4, innerWidth,
+      bodySize * 1.5, `400 ${bodySize}px ${bodyFamily}`, isLight ? '#5F5E59' : '#B5B4AF')
   }
 
   ctx.restore()

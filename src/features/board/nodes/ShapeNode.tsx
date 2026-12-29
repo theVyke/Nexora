@@ -1,5 +1,6 @@
 import { richTextDocument } from '../../../core/domain/canvas'
 import type { CSSProperties } from 'react'
+import { cardTextStyle } from '../../tools/cardTextStyle'
 import { NoteEditor } from '../../tools/NoteEditor'
 import { getTitleMarkStyle } from '../../tools/titleFormatting'
 import type { Node, NodeProps } from '@xyflow/react'
@@ -105,6 +106,8 @@ export function ShapeNode({ data, selected }: NodeProps<Node<ShapeNodeData, 'sha
             titleMarks={record.data.titleMarks}
             enableAlignment
             enableTitleMarks
+            enableTypography
+            typography={record.data.typography}
             titleLabel="Título da forma"
             titlePlaceholder="Título da forma"
             contentAriaLabel="Conteúdo da forma"
@@ -112,8 +115,8 @@ export function ShapeNode({ data, selected }: NodeProps<Node<ShapeNodeData, 'sha
             shapeMode
             titleStyle={titleStyle}
             bodyStyle={bodyStyle}
-            onConfirm={(nextTitle, nextContent, nextAlignment, nextMarks) =>
-              callbacks.onConfirmEdit(record.id, nextTitle, nextContent, nextAlignment, nextMarks)
+            onConfirm={(nextTitle, nextContent, nextAlignment, nextMarks, typography) =>
+              callbacks.onConfirmEdit(record.id, nextTitle, nextContent, nextAlignment, nextMarks, typography)
             }
             onCancel={() => callbacks.onCancelEdit(record.id)}
           />
@@ -126,14 +129,14 @@ export function ShapeNode({ data, selected }: NodeProps<Node<ShapeNodeData, 'sha
           {contentTitle.length > 0 && (
             <h3
               className="nexora-shape-title"
-              style={{ ...titleStyle, ...getTitleMarkStyle(record.data.titleMarks), textAlign: record.data.titleAlignment }}
+              style={{ ...titleStyle, ...cardTextStyle(record.data.typography, 'title'), ...getTitleMarkStyle(record.data.titleMarks), textAlign: record.data.titleAlignment }}
               data-testid="shape-content-title"
             >
               {contentTitle}
             </h3>
           )}
           {!isRichTextEmpty(content) && (
-            <div className="nexora-shape-body" style={bodyStyle} data-testid="shape-content-body">
+            <div className="nexora-shape-body" style={{ ...bodyStyle, ...cardTextStyle(record.data.typography, 'body') }} data-testid="shape-content-body">
               <RichTextView document={content} />
             </div>
           )}

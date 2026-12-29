@@ -1053,6 +1053,11 @@ function WorkspaceCanvasSession({
                   className="nx-ws-search-input"
                   aria-label="Buscar canvases"
                   placeholder="Buscar canvases"
+                  autoComplete="off"
+                  data-1p-ignore
+                  data-bwignore="true"
+                  data-lpignore="true"
+                  data-form-type="other"
                   value={treeQuery}
                   onChange={(event) => setTreeQuery(event.target.value)}
                 />

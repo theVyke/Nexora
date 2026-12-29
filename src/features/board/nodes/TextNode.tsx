@@ -1,6 +1,7 @@
 import '../contrast.css'
 import type { CSSProperties } from 'react'
 import type { Node, NodeProps } from '@xyflow/react'
+import { cardTextStyle } from '../../tools/cardTextStyle'
 import { AlertTriangle, ChevronDown, ChevronUp, Plus } from 'lucide-react'
 import { getTitleMarkStyle } from '../../tools/titleFormatting'
 import { NoteEditor } from '../../tools/NoteEditor'
@@ -38,7 +39,11 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
   const canAddDesc = canAddTextDescription(record)
   const canCollapse = canCollapseTextDescription(record)
   const canExpand = canExpandTextDescription(record)
-  const bodyStyle = getBodyStyleFromNode(record)
+  const titleSizeStyle = cardTextStyle(record.data.typography, 'title')
+  const bodyStyle = {
+    ...getBodyStyleFromNode(record),
+    ...cardTextStyle(record.data.typography, 'body'),
+  } as CSSProperties
   const highlightQuery =
     callbacks.revealedSearchMatch?.nodeId === record.id
       ? callbacks.revealedSearchMatch.query
@@ -115,9 +120,11 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
           isTransparent={fillOpacityPercent === 0}
           titleAlignment={record.data.titleAlignment}
           titleMarks={record.data.titleMarks}
+          typography={record.data.typography}
+          enableTypography
           enableAlignment
-          onConfirm={(nextTitle, nextContent, nextAlignment, nextMarks) =>
-            callbacks.onConfirmEdit(record.id, nextTitle, nextContent, nextAlignment, nextMarks)
+          onConfirm={(nextTitle, nextContent, nextAlignment, nextMarks, typography) =>
+            callbacks.onConfirmEdit(record.id, nextTitle, nextContent, nextAlignment, nextMarks, typography)
           }
           onCancel={() => callbacks.onCancelEdit(record.id)}
         />
@@ -148,7 +155,7 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
         {showControls && <ContextualBar record={record} callbacks={callbacks} />}
         {uncertainIndicator}
         {record.data.title.trim().length > 0 && (
-          <p className="nexora-free-title" style={{ ...titleStyle, ...getTitleMarkStyle(record.data.titleMarks), textAlign: record.data.titleAlignment }}>
+          <p className="nexora-free-title" style={{ ...titleStyle, ...titleSizeStyle, ...getTitleMarkStyle(record.data.titleMarks), textAlign: record.data.titleAlignment }}>
             {record.data.title}
           </p>
         )}
@@ -184,7 +191,7 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
       {showControls && <ContextualBar record={record} callbacks={callbacks} />}
       {uncertainIndicator}
       <header className="nexora-note-header" data-title-alignment={record.data.titleAlignment}>
-        <h3 className="nexora-note-title" style={{ ...titleStyle, ...getTitleMarkStyle(record.data.titleMarks), textAlign: record.data.titleAlignment }}>
+        <h3 className="nexora-note-title" style={{ ...titleStyle, ...titleSizeStyle, ...getTitleMarkStyle(record.data.titleMarks), textAlign: record.data.titleAlignment }}>
           {record.data.title.trim().length > 0 ? record.data.title : 'Nota sem título'}
         </h3>
         {(canCollapse || canExpand) && callbacks.onToggleDescriptionCollapsed && (

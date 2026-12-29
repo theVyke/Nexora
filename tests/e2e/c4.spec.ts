@@ -251,6 +251,7 @@ async function editImageRichCaption(
   await titleInput.fill(options.title);
 
   await editor.locator('.ProseMirror').click();
+  await editor.getByRole('button', { name: 'Mais', exact: true }).click();
   await editor.getByRole('button', { name: 'Markdown', exact: true }).click();
   await editor.getByRole('textbox', { name: 'Markdown', exact: true }).fill(options.markdown);
   await editor.getByRole('button', { name: 'Aplicar Markdown', exact: true }).click();
@@ -472,6 +473,23 @@ test.describe('C4 · M15 — Legenda rica (Tiptap/Markdown), fallback de descri�
       markdown: RICH_CAPTION_MARKDOWN,
     });
 
+    await card.locator('.nexora-image-details-content').dblclick();
+    const editor = card.locator('.nexora-image-editor');
+    await editor.getByRole('button', { name: 'Tipografia' }).click();
+    await editor.getByRole('button', { name: 'Título Inter' }).click();
+    await editor.getByRole('button', { name: 'Cloister Black' }).click();
+    await editor.getByRole('button', { name: 'Tamanho do título Padrão' }).click();
+    await editor.getByRole('button', { name: '28 px', exact: true }).click();
+    await editor.getByRole('button', { name: 'Legenda Inter' }).click();
+    await editor.getByRole('button', { name: 'Source Serif 4' }).click();
+    await editor.getByRole('button', { name: 'Tamanho da legenda Padrão' }).click();
+    await editor.getByRole('button', { name: '18 px', exact: true }).click();
+    await editor.locator('.ProseMirror').click();
+    await expect(editor.getByRole('group', { name: 'Tipografia', exact: true })).toHaveCount(0);
+    await page.keyboard.press('Control+Enter');
+    await expect(card.locator('.nexora-image-title')).toHaveCSS('font-family', /Cloister Black/);
+    await expect(card.locator('.nexora-image-caption')).toHaveCSS('font-size', '18px');
+
     // Confirma renderização rica no cartão.
     await expect(card).toContainText('Cais com legenda rica');
     await expect(card.locator('strong').filter({ hasText: 'nautico' })).toBeVisible();
@@ -492,6 +510,8 @@ test.describe('C4 · M15 — Legenda rica (Tiptap/Markdown), fallback de descri�
     await expect(lightbox).toBeVisible();
     await expectImageBytesRendered(lightbox);
     await expect(lightbox).toContainText('Cais com legenda rica');
+    await expect(lightbox.locator('.nx-image-zoom-title')).toHaveCSS('font-size', '28px');
+    await expect(lightbox.locator('.nx-image-zoom-rich')).toHaveCSS('font-family', /Source Serif 4/);
     await expect(lightbox.locator('strong').filter({ hasText: 'nautico' })).toBeVisible();
     await expect(lightbox.getByRole('link', { name: 'Carta do cais' })).toHaveAttribute(
       'href',
@@ -507,6 +527,7 @@ test.describe('C4 · M15 — Legenda rica (Tiptap/Markdown), fallback de descri�
     await page.reload();
     await expect(imageCards(page)).toHaveCount(1, { timeout: 15_000 });
     const reloadedCard = imageCards(page).first();
+    await expect(reloadedCard.locator('.nexora-image-title')).toHaveCSS('font-size', '28px');
     await expect(reloadedCard.locator('strong').filter({ hasText: 'nautico' })).toBeVisible();
     await expect(reloadedCard.getByRole('link', { name: 'Carta do cais' })).toBeVisible();
     await expect(reloadedCard.locator('ul li')).toHaveText(['Trapiche norte', 'Ancoradouro sul']);

@@ -452,6 +452,7 @@ export function ContextualBar({
           role="dialog"
           aria-label="Dimensões do cartão"
           className="nexora-resize-popover nodrag nopan nowheel"
+          autoComplete="off"
           onSubmit={handleApplyResize}
           onKeyDown={(event) => {
             event.stopPropagation()

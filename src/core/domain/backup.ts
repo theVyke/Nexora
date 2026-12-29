@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { cardTypographySchema } from './noteFonts'
 import {
   edgeAppearanceFields,
   manualRouteSchema,
@@ -162,6 +163,7 @@ const strictTargetSchema = z.object({
   title: text,
   targetCanvasId: id,
   description: z.string().optional(),
+  typography: cardTypographySchema.optional(),
 }).strict()
 
 const strictImageCropSchema = z
@@ -188,6 +190,7 @@ const strictNodeSchema = z.discriminatedUnion('type', [
       descriptionState: textDescriptionStateSchema.optional(),
       titleAlignment: textAlignmentSchema.optional(),
       titleMarks: z.array(titleMarkSchema).optional(),
+      typography: cardTypographySchema.optional(),
     }).strict(),
   }).strict(),
   strictNodeBaseSchema.extend({
@@ -196,6 +199,7 @@ const strictNodeSchema = z.discriminatedUnion('type', [
       title: text,
       description: z.string(),
       titleMarks: z.array(titleMarkSchema).optional(),
+      typography: cardTypographySchema.optional(),
       caption: strictRichTextSchema
         .refine((document) => document.type === 'doc', {
           message: 'A legenda da imagem deve iniciar com um documento Tiptap válido.',
@@ -219,6 +223,7 @@ const strictNodeSchema = z.discriminatedUnion('type', [
       content: strictRichTextSchema.refine((document) => document.type === 'doc').optional(),
       titleAlignment: textAlignmentSchema.optional(),
       titleMarks: z.array(titleMarkSchema).optional(),
+      typography: cardTypographySchema.optional(),
     }).strict(),
   }).strict(),
   strictNodeBaseSchema.extend({

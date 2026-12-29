@@ -1,3 +1,4 @@
+import { cardTextStyle } from '../../tools/cardTextStyle'
 import type { Node, NodeProps } from '@xyflow/react'
 import { ArrowUpRight, Layers, Link2 } from 'lucide-react'
 import { getCardVisualStyle } from '../nodeStyle'
@@ -53,7 +54,7 @@ export function SubcanvasNode({ data, selected }: NodeProps<Node<SubcanvasNodeDa
 
       <div className="nexora-subcanvas-footer">
         <div className="nexora-subcanvas-meta">
-          <h3 className="nexora-subcanvas-title" style={titleStyle}>
+          <h3 className="nexora-subcanvas-title" style={{ ...titleStyle, ...cardTextStyle(record.data.typography, 'title') }}>
             {record.data.title}
           </h3>
           <span className="nexora-card-kind">
@@ -119,7 +120,7 @@ export function ReferenceNode({ data, selected }: NodeProps<Node<ReferenceNodeDa
             <Link2 size={12} strokeWidth={1.5} aria-hidden="true" />
             Referência
           </span>
-          <h3 className="nexora-reference-title" style={titleStyle}>
+          <h3 className="nexora-reference-title" style={{ ...titleStyle, ...cardTextStyle(record.data.typography, 'title') }}>
             {record.data.title}
           </h3>
         </div>
@@ -135,7 +136,7 @@ export function ReferenceNode({ data, selected }: NodeProps<Node<ReferenceNodeDa
       </div>
 
       {record.data.description && record.data.description.trim().length > 0 && (
-        <p className="nexora-reference-desc">{record.data.description}</p>
+        <p className="nexora-reference-desc" style={cardTextStyle(record.data.typography, 'body')}>{record.data.description}</p>
       )}
     </article>
   )

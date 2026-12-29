@@ -23,6 +23,21 @@ afterEach(() => {
 })
 
 describe('NoteEditor', () => {
+  it('aplica fontes separadas e confirma as escolhas com a nota', () => {
+    const onConfirm = vi.fn()
+    render(<NoteEditor title="Farol" content={docWithText('Mar')} enableAlignment enableTypography onConfirm={onConfirm} onCancel={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Tipografia' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Título Inter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cloister Black' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Corpo Inter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Source Serif 4' }))
+    const title = screen.getByRole('textbox', { name: 'Título da nota' })
+    expect(title).toHaveStyle({ fontFamily: '"Cloister Black", Georgia, serif' })
+    fireEvent.keyDown(title, { key: 'Enter', ctrlKey: true })
+    expect(onConfirm).toHaveBeenCalledWith('Farol', expect.any(Object), undefined, undefined, {
+      titleFontId: 'cloister-black', bodyFontId: 'source-serif-4',
+    })
+  })
   it('permite criar somente o título sem oferecer descrição durante a criação', () => {
     const onConfirm = vi.fn()
     render(

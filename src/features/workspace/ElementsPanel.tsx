@@ -130,6 +130,11 @@ export function ElementsPanel({ snapshot, onLocate }: ElementsPanelProps) {
             className="nx-ws-search-input"
             aria-label="Buscar elementos"
             placeholder="Buscar elementos"
+            autoComplete="off"
+            data-1p-ignore
+            data-bwignore="true"
+            data-lpignore="true"
+            data-form-type="other"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
