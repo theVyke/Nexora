@@ -1,1 +1,3 @@
-- Ajuste no comportamento da criação de cards de texto, agora o botão de adicionar descrição não aparece duas vezes.
+v0.0.3 - beta 3
+- Acrescentado edição tipográfica: tipos de fonte, tamanho categorizado por título e comportamento
+- Corrigido comportamento errado onde tag de senha e email apareciam em campos de texto
