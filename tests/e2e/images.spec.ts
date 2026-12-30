@@ -441,4 +441,69 @@ test.describe('F05 — Imagens locais, persistência offline e backup portátil'
 
     expect(errors).toEqual([]);
   });
+
+  test('NX-21: permite apagar e redigitar percentuais de recorte, valida e preserva recorte ao cancelar com Esc', async ({ page }) => {
+    const errors = trackRuntimeErrors(page);
+    await startProject(page, 'B2 NX-21 Recorte', 'Canvas');
+
+    await triggerImageUpload(page, { x: 420, y: 260 }, {
+      name: 'cais-velho.jpg',
+      mimeType: 'image/jpeg',
+      buffer: await readFile(TEST_IMAGE_PATH),
+    });
+    const card = imageCards(page).first();
+    await expect(card).toBeVisible({ timeout: 10_000 });
+    await card.click();
+    await page.getByRole('button', { name: 'Recortar' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Recortar imagem' });
+    await expect(dialog).toBeVisible();
+
+    const xInput = dialog.getByLabel('Esquerda (%)');
+    const yInput = dialog.getByLabel('Topo (%)');
+    const widthInput = dialog.getByLabel('Largura (%)');
+    const heightInput = dialog.getByLabel('Altura (%)');
+
+    // Apagar largura e altura não insere "1"
+    await widthInput.fill('');
+    await heightInput.fill('');
+    await expect(widthInput).toHaveValue('');
+    await expect(heightInput).toHaveValue('');
+
+    // Confirmar vazio mostra alerta sem fechar o diálogo
+    await dialog.getByRole('button', { name: 'Aplicar recorte' }).click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(dialog).toBeVisible();
+
+    // Redigitar valores válidos e aplicar
+    await xInput.fill('10');
+    await yInput.fill('15');
+    await widthInput.fill('60');
+    await heightInput.fill('55');
+    await dialog.getByRole('button', { name: 'Aplicar recorte' }).click();
+    await expect(dialog).toBeHidden();
+
+    // Reabrir, apagar novamente, pressionar Esc e confirmar que o recorte anterior foi preservado
+    await page.getByRole('button', { name: 'Recortar' }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Esquerda (%)')).toHaveValue('10');
+    await expect(dialog.getByLabel('Topo (%)')).toHaveValue('15');
+    await expect(dialog.getByLabel('Largura (%)')).toHaveValue('60');
+    await expect(dialog.getByLabel('Altura (%)')).toHaveValue('55');
+
+    await dialog.getByLabel('Largura (%)').fill('');
+    await expect(dialog.getByLabel('Largura (%)')).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole('button', { name: 'Recortar' }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Esquerda (%)')).toHaveValue('10');
+    await expect(dialog.getByLabel('Topo (%)')).toHaveValue('15');
+    await expect(dialog.getByLabel('Largura (%)')).toHaveValue('60');
+    await expect(dialog.getByLabel('Altura (%)')).toHaveValue('55');
+    await page.keyboard.press('Escape');
+
+    expect(errors).toEqual([]);
+  });
 });

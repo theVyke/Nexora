@@ -531,6 +531,68 @@
   overscroll-behavior: contain;
 }
 
+.nexora-note-font-custom {
+  padding: 4px 6px 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--nexora-outline, #3a3a39);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nexora-note-font-custom label {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--nexora-muted, #ababa7);
+}
+
+.nexora-note-font-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nexora-note-font-custom-row input {
+  width: 0;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  background: var(--nexora-bg, #1f1f1f);
+  color: var(--nexora-heading, #ffffff);
+  font-family: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nexora-note-font-custom-row input:focus-visible {
+  outline: 2px solid var(--nexora-primary, #ef4e03);
+  outline-offset: 1px;
+}
+
+.nexora-note-font-custom-row input[aria-invalid='true'] {
+  border-color: var(--nexora-danger, #f97316);
+}
+
+.nexora-note-font-custom-row button {
+  width: auto;
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  background: var(--nexora-surface-high, #323231);
+}
+
+.nexora-note-font-custom-error {
+  margin: 0;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--nexora-danger, #ff8a65);
+}
+
 .nexora-note-editor-content,
 .nexora-note-editor-placeholder {
   font-size: var(--nx-note-body-size, 14px);

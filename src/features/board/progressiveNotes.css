@@ -4,6 +4,9 @@
 .nexora-note-card[data-description-state="absent"],
 .nexora-note-card[data-description-state="collapsed"] {
   padding: 10px 14px;
+}
+
+.nexora-note-card[data-description-state="collapsed"] {
   min-height: 0;
 }
 

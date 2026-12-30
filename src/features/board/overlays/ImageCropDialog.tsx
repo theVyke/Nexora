@@ -103,6 +103,96 @@ function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
   return Array.from(nodes)
 }
 
+type CropFieldDrafts = Record<keyof ImageCropRect, string>
+
+const FIELD_LABELS: Record<keyof ImageCropRect, string> = {
+  x: 'Esquerda (%)',
+  y: 'Topo (%)',
+  width: 'Largura (%)',
+  height: 'Altura (%)',
+}
+
+function cropToFieldDrafts(crop: ImageCropRect): CropFieldDrafts {
+  return {
+    x: String(Math.round(crop.x * 100)),
+    y: String(Math.round(crop.y * 100)),
+    width: String(Math.round(crop.width * 100)),
+    height: String(Math.round(crop.height * 100)),
+  }
+}
+
+function parsePercentField(raw: string, min: number, max: number): number | null {
+  const trimmed = raw.trim()
+  if (trimmed === '') return null
+  const parsed = Number(trimmed)
+  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return null
+  if (parsed < min || parsed > max) return null
+  return parsed
+}
+
+function validateFieldDrafts(fields: CropFieldDrafts): {
+  crop: ImageCropRect | null
+  error: string | null
+  invalidField: keyof ImageCropRect | null
+} {
+  const x = parsePercentField(fields.x, 0, 99)
+  if (x === null) {
+    return {
+      crop: null,
+      error: `${FIELD_LABELS.x}: informe um número inteiro entre 0 e 99.`,
+      invalidField: 'x',
+    }
+  }
+  const y = parsePercentField(fields.y, 0, 99)
+  if (y === null) {
+    return {
+      crop: null,
+      error: `${FIELD_LABELS.y}: informe um número inteiro entre 0 e 99.`,
+      invalidField: 'y',
+    }
+  }
+  const width = parsePercentField(fields.width, 1, 100)
+  if (width === null) {
+    return {
+      crop: null,
+      error: `${FIELD_LABELS.width}: informe um número inteiro entre 1 e 100.`,
+      invalidField: 'width',
+    }
+  }
+  const height = parsePercentField(fields.height, 1, 100)
+  if (height === null) {
+    return {
+      crop: null,
+      error: `${FIELD_LABELS.height}: informe um número inteiro entre 1 e 100.`,
+      invalidField: 'height',
+    }
+  }
+  if (x + width > 100) {
+    return {
+      crop: null,
+      error: `Esquerda + largura não pode ultrapassar 100% (atual: ${x + width}%).`,
+      invalidField: 'width',
+    }
+  }
+  if (y + height > 100) {
+    return {
+      crop: null,
+      error: `Topo + altura não pode ultrapassar 100% (atual: ${y + height}%).`,
+      invalidField: 'height',
+    }
+  }
+  return {
+    crop: sanitizeCrop({
+      x: x / 100,
+      y: y / 100,
+      width: width / 100,
+      height: height / 100,
+    }),
+    error: null,
+    invalidField: null,
+  }
+}
+
 export function ImageCropDialog({
   src,
   initialCrop,
@@ -110,11 +200,19 @@ export function ImageCropDialog({
   onCancel,
 }: ImageCropDialogProps) {
   const [draft, setDraft] = useState<ImageCropRect>(() => sanitizeCrop(initialCrop))
+  const [fieldDrafts, setFieldDrafts] = useState<CropFieldDrafts>(() =>
+    cropToFieldDrafts(sanitizeCrop(initialCrop)),
+  )
+  const [fieldError, setFieldError] = useState<{
+    message: string
+    field: keyof ImageCropRect
+  } | null>(null)
   const [dragMode, setDragMode] = useState<DragMode | null>(null)
   const [imageRatio, setImageRatio] = useState<number>(1)
 
   const titleId = useId()
   const hintId = useId()
+  const errorId = useId()
   const xFieldId = useId()
   const yFieldId = useId()
   const widthFieldId = useId()
@@ -125,12 +223,26 @@ export function ImageCropDialog({
   const imageRef = useRef<HTMLImageElement>(null)
   const boxRef = useRef<HTMLSpanElement>(null)
   const applyButtonRef = useRef<HTMLButtonElement>(null)
+  const fieldRefs = useRef<Record<keyof ImageCropRect, HTMLInputElement | null>>({
+    x: null,
+    y: null,
+    width: null,
+    height: null,
+  })
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const dragRef = useRef<DragState | null>(null)
   const draftRef = useRef<ImageCropRect>(draft)
+  const fieldDraftsRef = useRef<CropFieldDrafts>(fieldDrafts)
   const suppressBackdropClickRef = useRef(false)
 
   draftRef.current = draft
+  fieldDraftsRef.current = fieldDrafts
+
+  const commitDraftAndFields = useCallback((next: ImageCropRect) => {
+    setDraft(next)
+    setFieldDrafts(cropToFieldDrafts(next))
+    setFieldError(null)
+  }, [])
 
   useEffect(() => {
     previousFocusRef.current =
@@ -172,7 +284,7 @@ export function ImageCropDialog({
         const width = Math.abs(dx)
         const height = Math.abs(dy)
         if (width >= MIN_CROP_SIZE && height >= MIN_CROP_SIZE) {
-          setDraft({
+          commitDraftAndFields({
             x: roundUnit(Math.min(startX, point.x)),
             y: roundUnit(Math.min(startY, point.y)),
             width: roundUnit(width),
@@ -183,7 +295,7 @@ export function ImageCropDialog({
       }
 
       if (mode === 'move') {
-        setDraft({
+        commitDraftAndFields({
           x: roundUnit(clamp(previous.x + dx, 0, 1 - previous.width)),
           y: roundUnit(clamp(previous.y + dy, 0, 1 - previous.height)),
           width: previous.width,
@@ -202,21 +314,21 @@ export function ImageCropDialog({
       if (mode.includes('n')) y = clamp(y + dy, 0, bottom - MIN_CROP_SIZE)
       if (mode.includes('s')) bottom = clamp(bottom + dy, y + MIN_CROP_SIZE, 1)
 
-      setDraft({
+      commitDraftAndFields({
         x: roundUnit(x),
         y: roundUnit(y),
         width: roundUnit(right - x),
         height: roundUnit(bottom - y),
       })
     },
-    [getNormalizedPoint],
+    [commitDraftAndFields, getNormalizedPoint],
   )
 
   const finishDrag = useCallback((cancelled: boolean) => {
     const currentDrag = dragRef.current
     if (!currentDrag) return
     if (cancelled) {
-      setDraft(currentDrag.previous)
+      commitDraftAndFields(currentDrag.previous)
     }
     dragRef.current = null
     setDragMode(null)
@@ -224,7 +336,7 @@ export function ImageCropDialog({
     window.setTimeout(() => {
       suppressBackdropClickRef.current = false
     }, 0)
-  }, [])
+  }, [commitDraftAndFields])
 
   useLayoutEffect(() => {
     if (!dragMode) return
@@ -357,39 +469,37 @@ export function ImageCropDialog({
   }
 
   const handleFieldChange = (field: keyof ImageCropRect, rawValue: string) => {
-    const parsed = Number(rawValue)
-    if (!Number.isFinite(parsed)) return
-    const percent = Math.round(parsed)
+    const nextFields: CropFieldDrafts = { ...fieldDraftsRef.current, [field]: rawValue }
+    fieldDraftsRef.current = nextFields
+    setFieldDrafts(nextFields)
+    if (fieldError) {
+      setFieldError(null)
+    }
 
-    setDraft((prev) => {
-      if (field === 'x') {
-        const nextX = clamp(percent / 100, 0, 1 - MIN_CROP_SIZE)
-        const nextWidth = clamp(prev.width, MIN_CROP_SIZE, 1 - nextX)
-        return { ...prev, x: roundUnit(nextX), width: roundUnit(nextWidth) }
-      }
-      if (field === 'y') {
-        const nextY = clamp(percent / 100, 0, 1 - MIN_CROP_SIZE)
-        const nextHeight = clamp(prev.height, MIN_CROP_SIZE, 1 - nextY)
-        return { ...prev, y: roundUnit(nextY), height: roundUnit(nextHeight) }
-      }
-      if (field === 'width') {
-        const nextWidth = clamp(percent / 100, MIN_CROP_SIZE, 1 - prev.x)
-        return { ...prev, width: roundUnit(nextWidth) }
-      }
-      const nextHeight = clamp(percent / 100, MIN_CROP_SIZE, 1 - prev.y)
-      return { ...prev, height: roundUnit(nextHeight) }
-    })
+    const validated = validateFieldDrafts(nextFields)
+    if (validated.crop) {
+      setDraft(validated.crop)
+    }
   }
 
   const handleRestoreOriginal = () => {
-    setDraft({ ...FULL_CROP })
+    commitDraftAndFields({ ...FULL_CROP })
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     event.stopPropagation()
-    const current = sanitizeCrop(draftRef.current)
-    onApply(isFullCrop(current) ? undefined : current)
+    const validated = validateFieldDrafts(fieldDraftsRef.current)
+    if (!validated.crop || validated.invalidField) {
+      setFieldError({
+        message: validated.error ?? 'Informe percentuais válidos para o recorte.',
+        field: validated.invalidField ?? 'x',
+      })
+      fieldRefs.current[validated.invalidField ?? 'x']?.focus()
+      return
+    }
+    setFieldError(null)
+    onApply(isFullCrop(validated.crop) ? undefined : validated.crop)
   }
 
   const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -534,60 +644,89 @@ export function ImageCropDialog({
             <label htmlFor={xFieldId} className="nx-crop-field">
               <span>Esquerda (%)</span>
               <input
+                ref={(el) => {
+                  fieldRefs.current.x = el
+                }}
                 id={xFieldId}
                 name="x"
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={99}
                 step={1}
                 className="nx-crop-input"
-                value={Math.round(xPct)}
+                aria-invalid={fieldError?.field === 'x' ? 'true' : undefined}
+                aria-describedby={fieldError ? errorId : undefined}
+                value={fieldDrafts.x}
                 onChange={(event) => handleFieldChange('x', event.target.value)}
               />
             </label>
             <label htmlFor={yFieldId} className="nx-crop-field">
               <span>Topo (%)</span>
               <input
+                ref={(el) => {
+                  fieldRefs.current.y = el
+                }}
                 id={yFieldId}
                 name="y"
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={99}
                 step={1}
                 className="nx-crop-input"
-                value={Math.round(yPct)}
+                aria-invalid={fieldError?.field === 'y' ? 'true' : undefined}
+                aria-describedby={fieldError ? errorId : undefined}
+                value={fieldDrafts.y}
                 onChange={(event) => handleFieldChange('y', event.target.value)}
               />
             </label>
             <label htmlFor={widthFieldId} className="nx-crop-field">
               <span>Largura (%)</span>
               <input
+                ref={(el) => {
+                  fieldRefs.current.width = el
+                }}
                 id={widthFieldId}
                 name="width"
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={100}
                 step={1}
                 className="nx-crop-input"
-                value={Math.round(wPct)}
+                aria-invalid={fieldError?.field === 'width' ? 'true' : undefined}
+                aria-describedby={fieldError ? errorId : undefined}
+                value={fieldDrafts.width}
                 onChange={(event) => handleFieldChange('width', event.target.value)}
               />
             </label>
             <label htmlFor={heightFieldId} className="nx-crop-field">
               <span>Altura (%)</span>
               <input
+                ref={(el) => {
+                  fieldRefs.current.height = el
+                }}
                 id={heightFieldId}
                 name="height"
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={100}
                 step={1}
                 className="nx-crop-input"
-                value={Math.round(hPct)}
+                aria-invalid={fieldError?.field === 'height' ? 'true' : undefined}
+                aria-describedby={fieldError ? errorId : undefined}
+                value={fieldDrafts.height}
                 onChange={(event) => handleFieldChange('height', event.target.value)}
               />
             </label>
           </div>
+          {fieldError && (
+            <p id={errorId} className="nx-crop-error" role="alert">
+              {fieldError.message}
+            </p>
+          )}
 
           <div className="nx-crop-actions">
             <button

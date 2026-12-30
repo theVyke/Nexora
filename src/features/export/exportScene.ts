@@ -55,7 +55,8 @@ import {
 } from '../board/nodeStyle'
 import {
   TITLE_ONLY_DEFAULT_HEIGHT,
-  isTextDescriptionHidden,
+  isTextDescriptionCollapsed,
+  isTextTitleOnly,
 } from '../board/progressiveNotes'
 import { isRichTextEmpty } from '../board/richText'
 import { noteFontFamily } from '../../core/domain/noteFonts'
@@ -229,8 +230,11 @@ function estimateNodeMetrics(
     const innerWidth = Math.max(80, node.width - 32)
     const titleLines = Math.max(1, Math.ceil(node.data.title.length / Math.max(1, Math.floor(innerWidth / (titleSize * 0.56)))))
     const titleHeight = Math.ceil(titleLines * titleSize * 1.4)
-    if (isTextDescriptionHidden(node)) {
+    if (isTextDescriptionCollapsed(node)) {
       return { height: Math.max(TITLE_ONLY_DEFAULT_HEIGHT, titleHeight + 24) }
+    }
+    if (isTextTitleOnly(node)) {
+      return { height: Math.max(node.height, TITLE_ONLY_DEFAULT_HEIGHT, titleHeight + 24) }
     }
     const bodyHeight = estimateRichTextHeight(node.data.content, innerWidth, node.data.typography?.bodyFontSize ?? 14)
     const estimated = titleHeight + (bodyHeight > 0 ? bodyHeight + 28 : 16) + 24

@@ -220,4 +220,83 @@ describe('ImageCropDialog', () => {
     expect(onCancel).toHaveBeenCalledTimes(2)
     expect(onApply).not.toHaveBeenCalled()
   })
+
+  it('NX-21: permite apagar e redigitar percentuais sem inserir 1 durante a digitação', () => {
+    const onApply = vi.fn()
+    const onCancel = vi.fn()
+
+    render(
+      <ImageCropDialog
+        src={TEST_IMAGE_SRC}
+        initialCrop={{ x: 0.1, y: 0.2, width: 0.5, height: 0.4 }}
+        onApply={onApply}
+        onCancel={onCancel}
+      />,
+    )
+
+    const xInput = screen.getByLabelText('Esquerda (%)') as HTMLInputElement
+    const yInput = screen.getByLabelText('Topo (%)') as HTMLInputElement
+    const widthInput = screen.getByLabelText('Largura (%)') as HTMLInputElement
+    const heightInput = screen.getByLabelText('Altura (%)') as HTMLInputElement
+
+    fireEvent.change(widthInput, { target: { value: '' } })
+    fireEvent.change(heightInput, { target: { value: '' } })
+    expect(widthInput.value).toBe('')
+    expect(heightInput.value).toBe('')
+
+    fireEvent.change(xInput, { target: { value: '' } })
+    fireEvent.change(yInput, { target: { value: '' } })
+    expect(xInput.value).toBe('')
+    expect(yInput.value).toBe('')
+
+    // Redigitação válida atualiza o rascunho e aplica corretamente
+    fireEvent.change(xInput, { target: { value: '15' } })
+    fireEvent.change(yInput, { target: { value: '25' } })
+    fireEvent.change(widthInput, { target: { value: '60' } })
+    fireEvent.change(heightInput, { target: { value: '50' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar recorte' }))
+    expect(onApply).toHaveBeenCalledTimes(1)
+    expect(onApply).toHaveBeenCalledWith({
+      x: 0.15,
+      y: 0.25,
+      width: 0.6,
+      height: 0.5,
+    })
+  })
+
+  it('NX-21: valida campos vazios e soma acima de 100% ao confirmar, e Esc cancela sem aplicar', () => {
+    const onApply = vi.fn()
+    const onCancel = vi.fn()
+
+    render(
+      <ImageCropDialog
+        src={TEST_IMAGE_SRC}
+        initialCrop={{ x: 0.1, y: 0.1, width: 0.5, height: 0.5 }}
+        onApply={onApply}
+        onCancel={onCancel}
+      />,
+    )
+
+    const xInput = screen.getByLabelText('Esquerda (%)') as HTMLInputElement
+    const widthInput = screen.getByLabelText('Largura (%)') as HTMLInputElement
+    const applyButton = screen.getByRole('button', { name: 'Aplicar recorte' })
+
+    fireEvent.change(widthInput, { target: { value: '' } })
+    fireEvent.click(applyButton)
+    expect(onApply).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent(/Largura \(%\)/)
+    expect(widthInput).toHaveAttribute('aria-invalid', 'true')
+    expect(widthInput).toHaveFocus()
+
+    fireEvent.change(xInput, { target: { value: '60' } })
+    fireEvent.change(widthInput, { target: { value: '60' } })
+    fireEvent.click(applyButton)
+    expect(onApply).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent(/100%/)
+
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Recortar imagem' }), { key: 'Escape' })
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onApply).not.toHaveBeenCalled()
+  })
 })

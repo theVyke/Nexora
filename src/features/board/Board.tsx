@@ -66,7 +66,6 @@ import {
   TITLE_ONLY_DEFAULT_HEIGHT,
   getTextDescriptionState,
   isTextDescriptionCollapsed,
-  isTextDescriptionHidden,
   withTextDescriptionState,
   type TextDescriptionState,
 } from './progressiveNotes'
@@ -2020,14 +2019,12 @@ function BoardCanvas({
     for (const node of allNodesWithDraft) {
       if (node.type === 'text') {
         const isEditingThis = editingNodeId === node.id
-        const isCompact = isEditingThis
-          ? editingDescriptionState === 'absent'
-          : isTextDescriptionHidden(node)
+        const isCollapsed = !isEditingThis && isTextDescriptionCollapsed(node)
         if (resizePreview?.nodeId === node.id) {
           next[node.id] = Math.max(node.height, measureNodeDomHeight(node.id) ?? node.height)
         } else {
           const measured = heights[node.id]
-          if (isCompact) {
+          if (isCollapsed) {
             next[node.id] =
               measured !== undefined ? measured : Math.min(node.height, TITLE_ONLY_DEFAULT_HEIGHT)
           } else {
@@ -2204,8 +2201,7 @@ function BoardCanvas({
       const isEditing = editingNodeId === record.id
       const isResizing = resizePreview?.nodeId === record.id
       const isCompactText =
-        record.type === 'text' &&
-        (isEditing ? editingDescriptionState === 'absent' : isTextDescriptionHidden(record))
+        record.type === 'text' && !isEditing && isTextDescriptionCollapsed(record)
       const isDetailedImage = record.type === 'image' && (record.data.detailsVisible !== false || isEditing)
       const nodeHeight =
         record.type === 'text' || isDetailedImage
@@ -2500,11 +2496,11 @@ function BoardCanvas({
             const record = nodesById.get(id)
             if (record) {
               if (record.type === 'text') {
-                const isCompact = isTextDescriptionHidden(record)
-                const fallbackHeight = isCompact
+                const isCollapsed = isTextDescriptionCollapsed(record)
+                const fallbackHeight = isCollapsed
                   ? Math.min(record.height, TITLE_ONLY_DEFAULT_HEIGHT)
                   : record.height
-                if (isCompact ? height === fallbackHeight : height <= fallbackHeight) {
+                if (isCollapsed ? height === fallbackHeight : height <= fallbackHeight) {
                   continue
                 }
               } else if (record.type === 'image' && record.data.detailsVisible !== false) {

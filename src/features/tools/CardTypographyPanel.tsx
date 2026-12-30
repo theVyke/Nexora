@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronRight } from 'lucide-react'
 import {
   defaultCardTypography,
+  NOTE_FONT_SIZE_MAX,
+  NOTE_FONT_SIZE_MIN,
   noteFonts,
   noteFontSizes,
   type CardTypography,
@@ -32,6 +34,10 @@ export function CardTypographyPanel({
 }: Props) {
   const panel = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const manualInputId = useId()
+  const manualErrorId = useId()
+  const [manualSizeDraft, setManualSizeDraft] = useState('')
+  const [manualSizeError, setManualSizeError] = useState<string | null>(null)
   const labels = {
     titleFontId: 'Fonte do título',
     bodyFontId: `Fonte d${bodyLabel === 'Corpo' ? 'o' : 'a'} ${bodyLabel.toLowerCase()}`,
@@ -52,6 +58,17 @@ export function CardTypographyPanel({
   useLayoutEffect(() => {
     panel.current?.querySelector<HTMLButtonElement>('button')?.focus()
   }, [])
+
+  useLayoutEffect(() => {
+    if (field === 'titleFontSize' || field === 'bodyFontSize') {
+      const current = value[field]
+      setManualSizeDraft(current === undefined ? '' : String(current))
+      setManualSizeError(null)
+    } else {
+      setManualSizeDraft('')
+      setManualSizeError(null)
+    }
+  }, [field, value])
 
   useLayoutEffect(() => {
     const menu = panel.current
@@ -89,6 +106,27 @@ export function CardTypographyPanel({
     onFieldChange(null)
   }
 
+  const applyManualSize = () => {
+    if (!size || !field) return
+    const trimmed = manualSizeDraft.trim()
+    const parsed = Number(trimmed)
+    if (
+      trimmed === '' ||
+      !Number.isFinite(parsed) ||
+      !Number.isInteger(parsed) ||
+      parsed < NOTE_FONT_SIZE_MIN ||
+      parsed > NOTE_FONT_SIZE_MAX
+    ) {
+      setManualSizeError(`Informe um inteiro entre ${NOTE_FONT_SIZE_MIN} e ${NOTE_FONT_SIZE_MAX} px.`)
+      return
+    }
+    setManualSizeError(null)
+    if (value[field] !== parsed) {
+      onChange({ ...value, [field]: parsed })
+    }
+    closeList()
+  }
+
   const row = (key: TypographyField, label: string) => {
     const current = value[key]
     const caption = typeof current === 'string'
@@ -115,17 +153,61 @@ export function CardTypographyPanel({
       className={`nexora-note-popover nexora-note-font-list${inline ? ' nexora-typography-floating-list' : ''}`}
       role="group" aria-label={labels[field]}
       onKeyDown={(event) => {
-        const buttons = [...event.currentTarget.querySelectorAll('button')]
+        if (event.target instanceof HTMLInputElement) {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            closeList()
+          }
+          return
+        }
+        const buttons = [...event.currentTarget.querySelectorAll('.nexora-note-font-options button')] as HTMLButtonElement[]
         const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
         if (event.key === 'ArrowLeft') {
           event.preventDefault()
           closeList()
-        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && current !== -1) {
           event.preventDefault()
           buttons[(current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus()
         }
       }}>
       <div className="nexora-note-font-list-heading" aria-hidden="true">{labels[field]}</div>
+      {size && (
+        <div className="nexora-note-font-custom">
+          <label htmlFor={manualInputId}>Outro tamanho (px)</label>
+          <div className="nexora-note-font-custom-row">
+            <input
+              id={manualInputId}
+              type="number"
+              inputMode="numeric"
+              min={NOTE_FONT_SIZE_MIN}
+              max={NOTE_FONT_SIZE_MAX}
+              step={1}
+              placeholder={`${NOTE_FONT_SIZE_MIN}–${NOTE_FONT_SIZE_MAX}`}
+              value={manualSizeDraft}
+              aria-invalid={manualSizeError ? 'true' : undefined}
+              aria-describedby={manualSizeError ? manualErrorId : undefined}
+              onChange={(event) => {
+                setManualSizeDraft(event.target.value)
+                if (manualSizeError) setManualSizeError(null)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  applyManualSize()
+                }
+              }}
+            />
+            <button type="button" onClick={applyManualSize}>Aplicar</button>
+          </div>
+          {manualSizeError && (
+            <p id={manualErrorId} className="nexora-note-font-custom-error" role="alert">
+              {manualSizeError}
+            </p>
+          )}
+        </div>
+      )}
       <div className="nexora-note-font-options">
         {options.map((option) => (
           <button key={option.label} type="button" aria-pressed={value[field] === option.value}

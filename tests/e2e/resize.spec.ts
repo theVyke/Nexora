@@ -743,4 +743,79 @@ test.describe('F03.1–F03.3 — Redimensionamento manual de cartões', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('NX-01 e NX-04: nota só com título reflete altura manual, undo/redo, recarga e fonte até 100 px', async ({ page }) => {
+    const errors = trackRuntimeErrors(page);
+    await openPortoDirect(page);
+
+    // Cria nova nota só com título usando a ferramenta de texto no canvas
+    const toolbar = canvasToolbar(page);
+    await toolbar.getByRole('button', { name: 'Texto' }).click();
+    await page.mouse.click(480, 200);
+
+    const titleInput = page.locator('.nexora-note-editor-title');
+    await expect(titleInput).toBeVisible({ timeout: 5_000 });
+    await titleInput.fill('Título NX-01');
+    await page.keyboard.press('Enter');
+
+    const titleOnlyCard = page.locator('.nexora-note-card[data-description-state="absent"]').filter({ hasText: 'Título NX-01' });
+    await expect(titleOnlyCard).toBeVisible({ timeout: 5_000 });
+    const flowNode = page.locator('.react-flow__node').filter({ has: titleOnlyCard });
+    const nodeId = await flowNode.getAttribute('data-id');
+    expect(nodeId).toBeTruthy();
+
+    // Seleciona e aumenta a altura manualmente pela alça sul
+    await titleOnlyCard.click();
+    const initialBox = await boxOf(titleOnlyCard);
+    const southHandle = resizeHandle(page, nodeId!, 's');
+    await ensureHandleInViewport(page, southHandle);
+    await dragResizeHandle(page, southHandle, { x: 0, y: 120 });
+
+    let tallerBox = initialBox;
+    await expect(async () => {
+      const current = await boxOf(titleOnlyCard);
+      expect(current.height).toBeGreaterThan(initialBox.height + 90);
+      tallerBox = current;
+    }).toPass({ timeout: 5_000 });
+
+    // Desfazer e Refazer preservam a altura visual real da nota só com título
+    const undo = page.getByRole('button', { name: 'Desfazer' });
+    const redo = page.getByRole('button', { name: 'Refazer' });
+    await undo.click();
+    await expectLocatorDimensionsClose(titleOnlyCard, initialBox, 4);
+    await redo.click();
+    await expectLocatorDimensionsClose(titleOnlyCard, tallerBox, 4);
+
+    // NX-04: define tamanho manual de título para 72 px no editor da nota -> Tipografia
+    await titleOnlyCard.dblclick();
+    const typoTrigger = page.getByRole('button', { name: 'Tipografia' });
+    await expect(typoTrigger).toBeVisible();
+    await typoTrigger.click();
+    const fontRow = page.getByRole('button', { name: /Tamanho do título/i });
+    await expect(fontRow).toBeVisible();
+    await fontRow.click();
+
+    const customInput = page.getByLabel('Outro tamanho (px)');
+    await expect(customInput).toBeVisible();
+    await customInput.fill('72');
+    await customInput.press('Enter');
+
+    await typoTrigger.click();
+    await page.locator('.nexora-note-editor-title').click();
+    await page.keyboard.press('Enter');
+
+    const titleEl = titleOnlyCard.locator('.nexora-note-title');
+    await expect(titleEl).toHaveCSS('font-size', '72px');
+
+    // Aguarda salvamento e confirma persistência após recarga
+    await waitForSaved(page);
+    await page.reload();
+    const reloadedCard = page.locator('.nexora-note-card[data-description-state="absent"]').filter({ hasText: 'Título NX-01' });
+    await expect(reloadedCard).toBeVisible({ timeout: 15_000 });
+    await expect(reloadedCard.locator('.nexora-note-title')).toHaveCSS('font-size', '72px');
+    const reloadedBox = await boxOf(reloadedCard);
+    expect(reloadedBox.height).toBeGreaterThanOrEqual(tallerBox.height - 4);
+
+    expect(errors).toEqual([]);
+  });
 });

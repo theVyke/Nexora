@@ -218,6 +218,17 @@
   outline-offset: 2px;
 }
 
+.nx-crop-input[aria-invalid='true'] {
+  border-color: var(--nexora-danger, #f97316);
+}
+
+.nx-crop-error {
+  margin: -2px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--nexora-danger, #ff8a65);
+}
+
 .nx-crop-actions {
   display: flex;
   flex-wrap: wrap;

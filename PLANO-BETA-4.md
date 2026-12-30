@@ -39,7 +39,8 @@ A especificação rege escopo e arquitetura. Embora o guia inicial descreva prot
 |---|---|---|---|---|
 | T0 | Concluído (lacunas manuais registradas) | 79c6580 | Codex / Antigravity | Linha de base e triagem em [TRIAGEM-BETA-4.md](TRIAGEM-BETA-4.md). [t0-baseline.spec.ts](tests/e2e/t0-baseline.spec.ts) tolera mudanças futuras de NX-17/NX-21 na suíte regular e aceita `NEXORA_ASSERT_BETA3_BASELINE=1` para conferir os legados da beta 3. Próxima ação: iniciar B1 (NX-13). |
 | B1 | Validado | 7630508 | Antigravity / DeepSeek / Codex | NX-13 entregue. TypeScript, 341 testes Vitest e 6 Playwright passaram. A revisão independente levou a testes de eventos tardios de mouse e teclado quando a opacidade muda durante o gesto. Seletor de cor nativo com confirmação no app. Checagem manual da janela nativa do Edge fica na matriz V. Próxima ação: B2. |
-| B2 a B9 e V | Não iniciados | A conferir | A atribuir | Abrir uma linha por pacote ao iniciar. |
+| B2 | Validado | 69d4557 | Antigravity / Codex | NX-01, NX-04 e NX-21 entregues. Altura manual em nota só com título, fonte inteira de 10–100 px e rascunho textual dos percentuais. TypeScript, 346 testes Vitest e 15 Playwright passaram. Conferência visual em zoom de 250% e quebra de título em 100 px ficam na matriz V. Próxima ação: B3. |
+| B3 a B9 e V | Não iniciados | A conferir | A atribuir | Abrir uma linha por pacote ao iniciar. |
 
 ### Modelo de tarefa para copiar
 

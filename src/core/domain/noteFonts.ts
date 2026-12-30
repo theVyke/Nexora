@@ -9,8 +9,10 @@ export const noteFonts = [
   { id: 'ibm-plex-mono', label: 'IBM Plex Mono', family: '"IBM Plex Mono", monospace' },
 ] as const
 
+export const NOTE_FONT_SIZE_MIN = 10
+export const NOTE_FONT_SIZE_MAX = 100
 export const noteFontSizes = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40] as const
-const noteFontSizeSchema = z.number().int().min(10).max(40)
+export const noteFontSizeSchema = z.number().int().min(NOTE_FONT_SIZE_MIN).max(NOTE_FONT_SIZE_MAX)
 export const cardTypographySchema = z.object({
   titleFontId: z.string().min(1),
   bodyFontId: z.string().min(1),
