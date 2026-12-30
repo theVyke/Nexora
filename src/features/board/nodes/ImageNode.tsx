@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { Image as ImageIcon } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { Image as ImageIcon, Plus } from 'lucide-react'
 import type { Node, NodeProps } from '@xyflow/react'
 import { richTextDocument, type RichText } from '../../../core/domain/canvas'
 import { cardTextStyle } from '../../tools/cardTextStyle'
@@ -33,6 +33,30 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
   const [loadedNaturalRatio, setLoadedNaturalRatio] = useState<number | null>(null)
   const [detailsContentHeight, setDetailsContentHeight] = useState(0)
   const detailsContentRef = useRef<HTMLDivElement>(null)
+  const editorContainerRef = useRef<HTMLDivElement>(null)
+  const onCancelEditRef = useRef(callbacks.onCancelEdit)
+  onCancelEditRef.current = callbacks.onCancelEdit
+
+  useEffect(() => {
+    if (!isEditing) {
+      return
+    }
+    const handleWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) {
+        return
+      }
+      if (event.target instanceof Node && editorContainerRef.current?.contains(event.target)) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      onCancelEditRef.current(record.id)
+    }
+    document.addEventListener('keydown', handleWindowKeyDown, true)
+    return () => {
+      document.removeEventListener('keydown', handleWindowKeyDown, true)
+    }
+  }, [isEditing, record.id])
 
   const imageData = getImageExtendedData(record)
   const resolvedSrc = useImageSource(record.data)
@@ -47,10 +71,13 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
   const caption = imageData.caption
   const hasRichCaption = Boolean(caption && !isRichTextEmpty(caption))
   const hasPlainDescription = imageData.description.trim().length > 0
+  const hasDescriptionContent = hasRichCaption || hasPlainDescription
   const effectiveRatio = getImageEffectiveRatio(record, loadedNaturalRatio ?? undefined)
 
   const isSingleSelected = Boolean(selected) && callbacks.singleSelectedNodeId === record.id
   const showControls = isSingleSelected && !callbacks.isConnecting
+  const canAddDesc =
+    showControls && !isEditing && !hasDescriptionContent && Boolean(callbacks.onAddDescription)
   const isResizing = callbacks.resizingNodeId === record.id
   const isConnectTarget =
     callbacks.connectKeyboardTargetId === record.id &&
@@ -233,7 +260,7 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
       {showDetails && (
         <div className="nexora-image-details" data-testid="image-details">
           {isEditing ? (
-            <div className="nexora-image-editor nodrag nopan nowheel">
+            <div ref={editorContainerRef} className="nexora-image-editor nodrag nopan nowheel">
               <NoteEditor
                 title={imageData.title}
                 content={richTextToJsonContent(initialContent)}
@@ -276,6 +303,28 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
             )}
             </div>
           )}
+        </div>
+      )}
+
+      {canAddDesc && callbacks.onAddDescription && (
+        <div className="nexora-note-add-desc-wrap nodrag nopan">
+          <button
+            type="button"
+            className="nexora-note-add-desc-btn nexora-image-add-desc-btn"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+            }}
+            aria-label="Adicionar descrição"
+            onMouseDown={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation()
+              callbacks.onAddDescription?.(record.id)
+            }}
+          >
+            <Plus size={13} strokeWidth={1.75} aria-hidden="true" />
+            <span>Adicionar descrição</span>
+          </button>
         </div>
       )}
 

@@ -121,6 +121,8 @@
 
 .nexora-note-card:hover .nexora-note-add-desc-btn,
 .nexora-note-card:focus-within .nexora-note-add-desc-btn,
+.nexora-image-card[data-selected='true'] .nexora-image-add-desc-btn,
+.nexora-image-card:focus-within .nexora-image-add-desc-btn,
 .react-flow__node:focus-visible .nexora-note-add-desc-btn,
 .nexora-note-add-desc-btn:focus-visible {
   opacity: 1;

@@ -36,10 +36,17 @@ import { translateRoutes } from './edges/routeTranslation'
 import { GroupControls } from './GroupControls'
 import { moveGroup } from './groupActions'
 import { ShapeTool, buildDefaultFlowRect, type ShapeKind, type ShapeRect } from './ShapeTool'
-import { useImageInsertion } from './useImageInsertion'
+import {
+  extractImageFilesFromDataTransfer,
+  extractWebImageUrlsFromDataTransfer,
+  hasPotentialWebImageDrag,
+  isEditableEventTarget,
+  useImageInsertion,
+} from './useImageInsertion'
 import { MinimapControl, ZoomControls } from './overlays/BoardControls'
 import { ConfirmDeleteCardDialog } from './overlays/ConfirmDeleteCardDialog'
 import { ConfirmDeleteSubcanvasDialog } from './overlays/ConfirmDeleteSubcanvasDialog'
+import { ConfirmImageBatchDialog, RemoteImageErrorDialog } from './overlays/ImageImportDialogs'
 import { InsertMenu, type InsertMenuAction } from './overlays/InsertMenu'
 import { NodeInspector } from './overlays/NodeInspector'
 import { ResizeDimensions } from './overlays/ResizeDimensions'
@@ -423,8 +430,14 @@ function BoardCanvas({
   }, [onSelect])
 
   const handleImageInserted = useCallback(
-    (nodeId: string) => {
-      selectSingleNode(nodeId)
+    (nodeId: string, nodeIds: string[]) => {
+      if (nodeIds.length > 1) {
+        setSelectedNodeIds(nodeIds)
+        setSelectedEdgeId(null)
+        setSelectedGroupId(null)
+      } else {
+        selectSingleNode(nodeId)
+      }
       boardRef.current?.focus()
     },
     [selectSingleNode],
@@ -441,9 +454,17 @@ function BoardCanvas({
   const {
     inputRef: imageInputRef,
     accept: imageAccept,
+    pendingBatch: pendingImageBatch,
+    remoteFailure: remoteImageFailure,
     openImagePicker,
     cancelImagePicker,
     handleFileChange: handleImageFileChange,
+    importFiles: importImageFiles,
+    importWebUrls: importImageWebUrls,
+    confirmPendingBatch: confirmPendingImageBatch,
+    cancelPendingBatch: cancelPendingImageBatch,
+    dismissRemoteFailure: dismissRemoteImageFailure,
+    chooseLocalFileAfterRemoteFailure,
   } = useImageInsertion({
     snapshotRef,
     onCommit,
@@ -657,7 +678,21 @@ function BoardCanvas({
   const handleAddDescription = useCallback(
     (nodeId: string) => {
       const target = draftNode?.id === nodeId ? draftNode : snapshotRef.current.nodes.find((n) => n.id === nodeId)
-      if (!target || target.type !== 'text' || target.data.presentation !== 'note') {
+      if (!target) {
+        return
+      }
+      if (target.type === 'image') {
+        setTool('select')
+        setConnectState(null)
+        setInsertMenu(null)
+        setRevealedSearchMatch(null)
+        setEditingDescriptionState(undefined)
+        setEditingInitialFocus('body')
+        setEditingNodeId(nodeId)
+        selectSingleNode(nodeId)
+        return
+      }
+      if (target.type !== 'text' || target.data.presentation !== 'note') {
         return
       }
       setTool('select')
@@ -3133,6 +3168,98 @@ function BoardCanvas({
     if (bloomRef.current) bloomRef.current.dataset.visible = 'false'
   }, [])
 
+  const getPasteTargetFlowPoint = useCallback((): Position => {
+    const pointer = pointerClientRef.current
+    if (pointer) {
+      return reactFlow.screenToFlowPosition(pointer)
+    }
+    return getViewportCenterFlow()
+  }, [getViewportCenterFlow, reactFlow])
+
+  useEffect(() => {
+    const handleWindowPaste = (event: ClipboardEvent) => {
+      if (
+        editingNodeId !== null ||
+        pendingImageBatch !== null ||
+        remoteImageFailure !== null ||
+        pendingDeleteNodeId !== null ||
+        pendingDeleteSubcanvasId !== null ||
+        isEditableEventTarget(event.target) ||
+        isEditableEventTarget(document.activeElement)
+      ) {
+        return
+      }
+      const files = extractImageFilesFromDataTransfer(event.clipboardData)
+      if (files.length === 0) {
+        return
+      }
+      event.preventDefault()
+      importImageFiles(files, getPasteTargetFlowPoint())
+    }
+
+    window.addEventListener('paste', handleWindowPaste)
+    return () => {
+      window.removeEventListener('paste', handleWindowPaste)
+    }
+  }, [
+    editingNodeId,
+    pendingImageBatch,
+    remoteImageFailure,
+    pendingDeleteNodeId,
+    pendingDeleteSubcanvasId,
+    getPasteTargetFlowPoint,
+    importImageFiles,
+  ])
+
+  const handleBoardDragOver = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      if (
+        editingNodeId !== null ||
+        pendingImageBatch !== null ||
+        remoteImageFailure !== null ||
+        !hasPotentialWebImageDrag(event.dataTransfer)
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+    },
+    [editingNodeId, pendingImageBatch, remoteImageFailure],
+  )
+
+  const handleBoardDrop = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      if (
+        editingNodeId !== null ||
+        pendingImageBatch !== null ||
+        remoteImageFailure !== null ||
+        isEditableEventTarget(event.target)
+      ) {
+        return
+      }
+      const point = reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+      const files = extractImageFilesFromDataTransfer(event.dataTransfer)
+      if (files.length > 0) {
+        event.preventDefault()
+        importImageFiles(files, point)
+        return
+      }
+      const urls = extractWebImageUrlsFromDataTransfer(event.dataTransfer)
+      if (urls.length > 0) {
+        event.preventDefault()
+        importImageWebUrls(urls, point)
+      }
+    },
+    [
+      editingNodeId,
+      pendingImageBatch,
+      remoteImageFailure,
+      reactFlow,
+      importImageFiles,
+      importImageWebUrls,
+    ],
+  )
+
   const isPanMode = tool === 'pan' || spacePanning
   const cursorState = isPanMode
     ? 'pan'
@@ -3373,6 +3500,8 @@ function BoardCanvas({
       }}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
+      onDragOver={handleBoardDragOver}
+      onDrop={handleBoardDrop}
     >
 
 
@@ -3660,10 +3789,36 @@ function BoardCanvas({
         />
       })()}
 
+      {pendingImageBatch && (
+        <ConfirmImageBatchDialog
+          count={pendingImageBatch.count}
+          source={pendingImageBatch.source}
+          onConfirm={confirmPendingImageBatch}
+          onCancel={() => {
+            cancelPendingImageBatch()
+            boardRef.current?.focus({ preventScroll: true })
+          }}
+        />
+      )}
+
+      {remoteImageFailure && (
+        <RemoteImageErrorDialog
+          message={remoteImageFailure.message}
+          onChooseLocal={() => {
+            chooseLocalFileAfterRemoteFailure()
+          }}
+          onClose={() => {
+            dismissRemoteImageFailure()
+            boardRef.current?.focus({ preventScroll: true })
+          }}
+        />
+      )}
+
       <input
         ref={imageInputRef}
         type="file"
         accept={imageAccept}
+        multiple
         hidden
         aria-hidden="true"
         tabIndex={-1}
