@@ -510,7 +510,7 @@ test.describe('PB-06 — Criar e editar conexões', () => {
     await expect(panel).toContainText('Cais Velho');
     await expect(panel).toContainText('Farol do Norte');
     await expect(panel.getByLabel('Código hexadecimal da cor')).toHaveValue('#878783');
-    const labelInput = panel.getByLabel('Rótulo');
+    const labelInput = panel.getByLabel('Rótulo', { exact: true });
     await labelInput.fill('orienta');
     await expect(page.getByTestId(`edge-label-${IDS.signalEdge}`)).toHaveText('orienta');
     const colorInput = panel.getByLabel('Código hexadecimal da cor');
@@ -541,7 +541,7 @@ test.describe('PB-06 — Criar e editar conexões', () => {
 
     // Reabrir confirma conservação
     await selectSignalEdge(page);
-    await expect(panel.getByLabel('Rótulo')).toHaveValue('orienta');
+    await expect(panel.getByLabel('Rótulo', { exact: true })).toHaveValue('orienta');
     await expect(panel.getByLabel('Código hexadecimal da cor')).toHaveValue('#5A81B3');
     await expect(panel.getByRole('radio', { name: 'Seta para o destino' })).toHaveAttribute('aria-checked', 'true');
     await expect(propertiesPanel(page).getByRole('radio', { name: 'Bézier' })).toHaveAttribute(

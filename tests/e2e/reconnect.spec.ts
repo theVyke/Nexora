@@ -135,7 +135,7 @@ async function expectSignalMetadata(
 ) {
   const panel = propertiesPanel(page);
   await expect(page.getByTestId(`edge-label-${IDS.signalEdge}`)).toHaveText(expected.label);
-  await expect(panel.getByLabel('Rótulo')).toHaveValue(expected.label);
+  await expect(panel.getByLabel('Rótulo', { exact: true })).toHaveValue(expected.label);
   await expect(panel.getByLabel('Descrição')).toHaveValue(expected.description);
   await expect(panel.getByLabel('Código hexadecimal da cor')).toHaveValue(expected.color);
   await expect(panel.getByRole('radio', { name: expected.directionLabel })).toHaveAttribute(
@@ -237,7 +237,7 @@ test.describe('F07.2 — Reconexão de extremidades em Porto das Brumas', () => 
     await expect(signal).toHaveCSS('stroke', 'rgb(90, 129, 179)');
     await colorInput.press('Tab');
     await expect(signal).toHaveCSS('stroke', 'rgb(90, 129, 179)');
-    await panel.getByLabel('Rótulo').focus();
+    await panel.getByLabel('Rótulo', { exact: true }).focus();
     await expect(signal).toHaveCSS('stroke', 'rgb(239, 78, 3)');
 
     await panel.getByRole('radio', { name: 'Seta para a origem' }).click();

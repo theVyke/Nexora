@@ -204,3 +204,31 @@ npm.cmd run build
 - Simular falha de gravação no repositório de teste. Confirmar indicação de falha, recuperação via nova tentativa e ausência de falso sucesso. Importação inválida não deixa projeto parcial. Repetir com backup da beta 3 e projeto criado na beta 4. Validar também prévias e exportação visual para alterações de aparência.
 - Bloquear entrega por perda de conteúdo, corrupção, vínculo redirecionado, histórico destrutivo, quebra de leitura da beta 3 ou regressão crítica reproduzível. Manter mudanças reversíveis por pacote. Se houver falha, retirar a alteração isolada e repetir a matriz. Para mudança de formato já gravada, provar leitura pelo código de retorno ou fornecer recuperação testada em cópia antes de reverter. Nunca apagar IndexedDB como correção.
 - Registrar por ID o estado, revisão, cenário mínimo, resultado anterior e posterior, arquivos, comando e saída resumida, evidência visual ou métrica, risco residual e decisão pendente. Encerrar cada pacote com indicação de quais IDs podem seguir. Documentar mudanças aprovadas na especificação e no README quando aplicável. Distribuição e publicação dependem de solicitação própria.
+
+### Retomada da validação final
+
+Build e 434 Vitest passaram em 8282d33. Playwright completo em porta 4254 com 2 workers: 114 passaram, 30 falhou e 1 não executou. Relatório em TEMP/nexora-validation-e2e.txt. Reproduzir por família com 1 worker, comparar com base anterior quando necessário e repetir a suíte após as correções.
+
+### Validação final V — bloco de reconexão, roteamento e recorte (porta 4260, 1 worker)
+
+**Arquivos alterados (sem commit/push):**
+- `src/features/board/edges/ReconnectHandles.tsx`: corrigida regressão real de B9 (NX-16) em `findValidHandleAt`. Quando o ponteiro mira diretamente o `.react-flow__handle` ou está estritamente dentro de um **cartão não-grupo inválido** (ex.: autoenlace ou par duplicado), o hit-test agora retorna `null` em vez de atravessar o cartão para acertar um **grupo válido** atrás dele. Cartões também passaram a ter prioridade sobre grupos no fallback de perímetro/interno.
+- `tests/e2e/reconnect.spec.ts`: seletor obsoleto `panel.getByLabel('Rótulo')` atualizado para `panel.getByLabel('Rótulo', { exact: true })` (2 ocorrências; após B6 adicionar fonte/tamanho/formatação do rótulo).
+- `tests/e2e/c5.spec.ts`: seletor obsoleto `panel.getByLabel('Rótulo')` atualizado para `panel.getByLabel('Rótulo', { exact: true })` (9 ocorrências). Em `C6 M24 · inserir, redimensionar, agrupar e remover obstáculos`, adicionada seleção explícita de `Ortogonal arredondado` após `connectNodes`, refletindo a mudança intencional de NX-26 (default Bézier; `avoidObstacles` atua apenas em trajetos ortogonais). Asserts substantivos preservados.
+- `tests/e2e/manual-route.spec.ts`, `tests/e2e/organization.spec.ts`, `tests/e2e/porto.spec.ts`: mesmo seletor obsoleto `panel.getByLabel('Rótulo')` atualizado para `panel.getByLabel('Rótulo', { exact: true })`.
+
+**Evidências executadas (base `8282d33`, `NEXORA_E2E_PORT=4260`, `--workers=1`):**
+- `npm.cmd run typecheck` (`tsc --noEmit`): **0 erros** (14s).
+- `tests/e2e/reconnect.spec.ts`: **3/3 passaram** (inclui o bloqueio de par duplicado em `A última vigília` dentro do grupo `Rota do sal`).
+- `tests/e2e/c4.spec.ts -g M17` (arraste de seleção de recorte): **1/1 passou** (7,4s) com 1 worker — não reproduziu a falha registrada sob 2 workers/carga (`movedBox.x === drawnBox.x`), ficando em observação para possível corrida de captura de ponteiro (`onLostPointerCapture` em `ImageCropDialog.tsx`).
+- `tests/e2e/c5.spec.ts`: **8/9 passaram** (`M19`, `M20`, `M21`, `M22`, `C6 M24` ambos, `C6 M23` e medição `C6`). Apenas `C6 M25` falhou de forma determinística na linha 1040 (`selectEdgeByLabel(page, 'maré')`): após arrastar o cartão `Ilha`, o rótulo `maré` permanece com `data-selected="true"` ao mesmo tempo que `Ilha` exibe a barra de seleção e o painel `Propriedades` não abre.
+- Família `getByLabel('Rótulo')`: `manual-route.spec.ts` (**1/1**), `organization.spec.ts` (**5/5**) e `porto.spec.ts -g PB-06` (**1/1**) passaram.
+
+**Triagem das demais falhas de `TEMP/nexora-validation-e2e.txt` (não alteradas neste bloco):**
+- **Seletores/fluxos possivelmente obsoletos por mudanças de B2–B8:** `c3.spec.ts` M12 (`Atalhos de opacidade` ambíguo com opacidade do contorno), `c8-journey.spec.ts` e `note-markdown.spec.ts` (botão `Markdown` movido para menu `Mais`), `porto.spec.ts` PB-05 e `projects.spec.ts` (`Adicionar descrição`), `card-actions.spec.ts` e `porto.spec.ts` PB-03/PB-09 (`heading 'Mar de Vidro'`).
+- **Outras para reprodução isolada com 1 worker:** `c2.spec.ts` (3 casos), `c3.spec.ts` M13 (tolerância 10,05 px vs 10 px), `c8-scale.spec.ts` (`ENOTEMPTY` ao remover perfil temp no Windows), `porto.spec.ts` PB-08 (`2 <= 1`).
+
+**Pendências:**
+1. Corrigir/investigar `C6 M25` (seleção simultânea de nó após arraste + rótulo de aresta sem reabrir `Propriedades`).
+2. Reproduzir `c4.spec.ts` M17 sob carga/2 workers e confirmar se `handleStageLostPointerCapture` em `ImageCropDialog.tsx` cancela gestos em ordem invertida de `lostpointercapture`/`pointerup`.
+3. Atualizar seletores obsoletos restantes (`Atalhos de opacidade`, `Markdown`, `Adicionar descrição`, `Mar de Vidro`) e reexecutar a suíte completa E2E para fechar a matriz V.

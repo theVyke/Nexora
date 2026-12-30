@@ -453,7 +453,7 @@ test.describe('C5 · M19 — Setas nas duas pontas, reconexão, desfazer e backu
     await expect(panel).toBeVisible();
     await expectEndpoints(panel, 'Cais Velho', 'Farol do Norte');
 
-    await panel.getByLabel('Rótulo').fill(edgeLabel);
+    await panel.getByLabel('Rótulo', { exact: true }).fill(edgeLabel);
     const descInput = panel.getByLabel('Descrição');
     await descInput.fill(edgeDescription);
     await descInput.blur();
@@ -467,7 +467,7 @@ test.describe('C5 · M19 — Setas nas duas pontas, reconexão, desfazer e backu
       await expect(allCanvasEdges(page)).toHaveCount(1);
       await expectEndpoints(panel, 'Cais Velho', 'Farol do Norte');
       await expectDirectionMarkers(page, dirCase.value);
-      await expect(panel.getByLabel('Rótulo')).toHaveValue(edgeLabel);
+      await expect(panel.getByLabel('Rótulo', { exact: true })).toHaveValue(edgeLabel);
       await expect(panel.getByLabel('Descrição')).toHaveValue(edgeDescription);
     }
 
@@ -481,7 +481,7 @@ test.describe('C5 · M19 — Setas nas duas pontas, reconexão, desfazer e backu
     await expect(allCanvasEdges(page)).toHaveCount(1);
     await expectEndpoints(panel, 'Cais Velho', 'Posto da Barra');
     await expectDirectionMarkers(page, 'both');
-    await expect(panel.getByLabel('Rótulo')).toHaveValue(edgeLabel);
+    await expect(panel.getByLabel('Rótulo', { exact: true })).toHaveValue(edgeLabel);
     await expect(panel.getByLabel('Descrição')).toHaveValue(edgeDescription);
 
     // Desfazer reverte reconexão preservando direção dupla e metadados.
@@ -556,7 +556,7 @@ test.describe('C5 · M20 — Espessura com prévia selecionada, área clicável,
     await connectNodes(page, source.locator, target.locator);
     let panel = propertiesPanel(page);
     await expect(panel).toBeVisible();
-    await panel.getByLabel('Rótulo').fill('feixe');
+    await panel.getByLabel('Rótulo', { exact: true }).fill('feixe');
     await directionOption(panel, 'both').click();
 
     // Linha fina (0.5): prévia imediata selecionada + área clicável preservada.
@@ -641,7 +641,7 @@ test.describe('C5 · M21 — Padrão do traço, prévia de ligação, temas clar
     await connectNodes(page, source.locator, target.locator);
     const panel = propertiesPanel(page);
     await expect(panel).toBeVisible();
-    await panel.getByLabel('Rótulo').fill(edgeLabel);
+    await panel.getByLabel('Rótulo', { exact: true }).fill(edgeLabel);
 
     // Contínuo -> sem dasharray ativo.
     const solidOpt = patternOption(panel, 'solid');
@@ -782,7 +782,7 @@ test.describe('C5 · M22 — Rótulo reposicionável: arraste, Esc, Desfazer, mo
     const edgeId = await connectNodes(page, source.locator, target.locator);
     let panel = propertiesPanel(page);
     await expect(panel).toBeVisible();
-    await panel.getByLabel('Rótulo').fill(edgeLabel);
+    await panel.getByLabel('Rótulo', { exact: true }).fill(edgeLabel);
     await panel.getByRole('radio', { name: 'Reta' }).click();
 
     const label = edgeLabelLocator(page, edgeLabel);
@@ -962,7 +962,7 @@ test('C6 M23 · dobra adicional editável, persistência, cantos, remoção e re
   const b = await createNote(page,'Farol',{x:805,y:470});
   const id = await connectNodes(page,a.locator,b.locator);
   const panel = propertiesPanel(page);
-  await panel.getByLabel('Rótulo').fill('dobras C6');
+  await panel.getByLabel('Rótulo', { exact: true }).fill('dobras C6');
   await panel.getByRole('radio',{name:'Ortogonal reto'}).click();
   const line = edgePathLocator(page);
   const auto = await line.getAttribute('d');
@@ -997,7 +997,7 @@ test('C6 M25 · controles relativos, cancelar, desfazer, trocar e reabrir Bézie
   const b = await createNote(page,'Vigia',{x:915,y:330});
   const id = await connectNodes(page,a.locator,b.locator);
   const panel = propertiesPanel(page);
-  await panel.getByLabel('Rótulo').fill('maré');
+  await panel.getByLabel('Rótulo', { exact: true }).fill('maré');
   await directionOption(panel,'both').click();
   await panel.getByRole('radio',{name:'Bézier'}).click();
   const src = page.getByTestId('bezier-handle-'+id+'-source');
@@ -1058,6 +1058,8 @@ test('C6 M24 · inserir, redimensionar, agrupar e remover obstáculos', async ({
   const a=await createNote(page,'Porto',{x:65,y:360});
   const b=await createNote(page,'Praia',{x:930,y:360});
   await connectNodes(page,a.locator,b.locator);
+  // NX-26 alterou o padrão de novas conexões para Bézier; desvio de obstáculos atua em trajetos ortogonais.
+  await propertiesPanel(page).getByRole('radio',{name:'Ortogonal arredondado'}).click();
   await deselectCanvas(page);
   const path=edgePathLocator(page);
   const straight=await path.getAttribute('d');
@@ -1100,7 +1102,7 @@ test('C6 mede o mesmo arraste com rota automática e manual',async ({page})=>{
   const obstacle=await createNote(page,'Obstáculo intermediário',{x:490,y:290});
   const id=await connectNodes(page,a.locator,b.locator);
   const panel=propertiesPanel(page);
-  await panel.getByLabel('Rótulo').fill('Rota C6');
+  await panel.getByLabel('Rótulo', { exact: true }).fill('Rota C6');
   await panel.getByRole('radio',{name:'Ortogonal reto'}).click();
   const path=edgePathLocator(page);
   const samples: Record<string,number[]>={};

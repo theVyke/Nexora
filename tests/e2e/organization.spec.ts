@@ -175,7 +175,7 @@ async function connectNodes(page: Page, source: Locator, target: Locator, label?
   if (label) {
     const panel = propertiesPanel(page);
     await expect(panel).toBeVisible();
-    await panel.getByLabel('Rótulo').fill(label);
+    await panel.getByLabel('Rótulo', { exact: true }).fill(label);
     await panel.getByRole('button', { name: 'Fechar propriedades' }).click();
     await expect(panel).toHaveCount(0);
   }

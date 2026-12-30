@@ -240,7 +240,7 @@ test.describe('F07 — Desvio manual em trajeto ortogonal (Porto das Brumas)', (
     await expect(allCanvasEdges(page)).toHaveCount(4);
     await expect(signalEdgePath(page)).toHaveCount(1);
     await expect(signalEdgeLabel(page)).toHaveText('sinaliza');
-    await expect(panel.getByLabel('Rótulo')).toHaveValue('sinaliza');
+    await expect(panel.getByLabel('Rótulo', { exact: true })).toHaveValue('sinaliza');
     await expect(panel.getByLabel('Código hexadecimal da cor')).toHaveValue(initialColor);
     await expect(panel).toContainText('Cais Velho');
     await expect(panel).toContainText('Farol do Norte');

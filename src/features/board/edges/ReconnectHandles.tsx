@@ -176,7 +176,14 @@ export function ReconnectHandles({
               continue
             }
             const info = readHandleInfo(handleEl)
-            if (!info || !session.validNodeIds.has(info.nodeId)) {
+            if (!info) {
+              continue
+            }
+            if (!session.validNodeIds.has(info.nodeId)) {
+              // Se o ponteiro mira diretamente a alça de um cartão inválido, não atravessa para um grupo atrás.
+              if (fromGroupFlowId(info.nodeId) === null) {
+                return null
+              }
               continue
             }
             const rect = handleEl.getBoundingClientRect()
@@ -233,16 +240,19 @@ export function ReconnectHandles({
         }
       }
 
-      // 3. Âncora livre no perímetro ou interna sobre qualquer cartão válido
+      // 3. Âncora livre no perímetro ou interna sobre qualquer cartão válido (cartões têm prioridade sobre grupos atrás)
       const pointerFlow = reactFlow.screenToFlowPosition({ x: clientX, y: clientY })
       const allNodes = reactFlow.getNodes()
       const currentZoom = zoom > 0 ? zoom : 1
       const snapPx = PERIMETER_SNAP_THRESHOLD_PX / currentZoom
       const internalThresholdPx = (PERIMETER_SNAP_THRESHOLD_PX + 10) / currentZoom
+      const orderedNodes = [
+        ...allNodes.filter((n) => n.type !== 'group').reverse(),
+        ...allNodes.filter((n) => n.type === 'group').reverse(),
+      ]
 
-      for (let i = allNodes.length - 1; i >= 0; i -= 1) {
-        const node = allNodes[i]
-        if (!node || !session.validNodeIds.has(node.id)) {
+      for (const node of orderedNodes) {
+        if (!node) {
           continue
         }
         const width = node.measured?.width ?? node.width ?? (node.data as { record?: { width?: number } })?.record?.width ?? 0
@@ -255,6 +265,18 @@ export function ReconnectHandles({
           y: node.position.y,
           width,
           height,
+        }
+        const strictlyInside =
+          pointerFlow.x >= rect.x &&
+          pointerFlow.x <= rect.x + rect.width &&
+          pointerFlow.y >= rect.y &&
+          pointerFlow.y <= rect.y + rect.height
+        if (!session.validNodeIds.has(node.id)) {
+          // Não atravessa um cartão inválido para acertar um grupo válido atrás dele.
+          if (node.type !== 'group' && strictlyInside) {
+            return null
+          }
+          continue
         }
         const pad = 10 / currentZoom
         const insideExpanded =
@@ -271,12 +293,6 @@ export function ReconnectHandles({
             ? (node.data as { record?: { data?: { kind?: unknown } } })?.record?.data?.kind
             : 'rectangle'
         const kind: ShapeKind = rawKind === 'circle' || rawKind === 'triangle' ? rawKind : 'rectangle'
-
-        const strictlyInside =
-          pointerFlow.x >= rect.x &&
-          pointerFlow.x <= rect.x + rect.width &&
-          pointerFlow.y >= rect.y &&
-          pointerFlow.y <= rect.y + rect.height
 
         const projected = projectPointOntoContour(kind, rect, pointerFlow)
         if (altKey || (strictlyInside && projected.distance > internalThresholdPx)) {
