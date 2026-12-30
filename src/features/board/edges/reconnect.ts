@@ -58,16 +58,20 @@ export function reconnectEndpoint(
   }
 
   const targetNode = snapshot.nodes.find((node) => node.id === nodeId)
-  if (!targetNode) {
-    throw new Error('Cartão de destino não encontrado neste canvas.')
+  const targetGroup = targetNode ? undefined : snapshot.groups.find((group) => group.id === nodeId)
+  if (!targetNode && !targetGroup) {
+    throw new Error('Elemento de destino não encontrado neste canvas.')
   }
-  if (targetNode.canvasId !== canvasId) {
-    throw new Error('O cartão selecionado não pertence a este canvas.')
+  const targetCanvasId = targetNode?.canvasId ?? targetGroup!.canvasId
+  if (targetCanvasId !== canvasId) {
+    throw new Error('O elemento selecionado não pertence a este canvas.')
   }
 
   const fixedNodeId = end === 'source' ? edge.target : edge.source
   const fixedNode = snapshot.nodes.find((node) => node.id === fixedNodeId)
-  if (!fixedNode || fixedNode.canvasId !== canvasId) {
+  const fixedGroup = fixedNode ? undefined : snapshot.groups.find((group) => group.id === fixedNodeId)
+  const fixedCanvasId = fixedNode?.canvasId ?? fixedGroup?.canvasId
+  if ((!fixedNode && !fixedGroup) || fixedCanvasId !== canvasId) {
     throw new Error('A outra extremidade da conexão não pertence a este canvas.')
   }
 
@@ -75,7 +79,7 @@ export function reconnectEndpoint(
   const nextTarget = end === 'target' ? nodeId : edge.target
 
   if (nextSource === nextTarget) {
-    throw new Error('Não é possível conectar um cartão a ele mesmo.')
+    throw new Error('Não é possível conectar um elemento a ele mesmo.')
   }
 
   const hasDuplicatePair = snapshot.edges.some(
@@ -85,7 +89,7 @@ export function reconnectEndpoint(
         (other.source === nextTarget && other.target === nextSource)),
   )
   if (hasDuplicatePair) {
-    throw new Error('Já existe uma conexão entre esses dois cartões.')
+    throw new Error('Já existe uma conexão entre esses dois elementos.')
   }
 
   const currentAnchor = end === 'source' ? edge.sourceAnchor : edge.targetAnchor

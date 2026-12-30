@@ -287,7 +287,7 @@ function estimateNodeMetrics(
   return { height: node.height }
 }
 
-function chooseFallbackSides(source: ExportedNode, target: ExportedNode): {
+function chooseFallbackSides(source: { rect: { x: number; y: number; width: number; height: number } }, target: { rect: { x: number; y: number; width: number; height: number } }): {
   sourceSide: SideHandle
   targetSide: SideHandle
 } {
@@ -389,6 +389,7 @@ export function buildExportScene(params: {
   })
 
   const nodeById = new Map(exportedNodes.map((n) => [n.record.id, n]))
+  const groupById = new Map(exportedGroups.map((g) => [g.record.id, g]))
   const allObstacles = exportedNodes.map((n) => ({
     id: n.record.id,
     x: n.rect.x,
@@ -397,15 +398,35 @@ export function buildExportScene(params: {
     height: n.rect.height,
   }))
 
+  const resolveExportEndpoint = (endpointId: string) => {
+    const node = nodeById.get(endpointId)
+    if (node) {
+      return {
+        id: node.record.id,
+        rect: node.rect,
+        kind: node.record.type === 'shape' ? node.record.data.kind : ('rectangle' as const),
+      }
+    }
+    const group = groupById.get(endpointId)
+    if (group) {
+      return {
+        id: group.record.id,
+        rect: group.rect,
+        kind: 'rectangle' as const,
+      }
+    }
+    return null
+  }
+
   const exportedEdges: ExportedEdge[] = []
   for (const edge of scope.edges) {
-    const sourceNode = nodeById.get(edge.source)
-    const targetNode = nodeById.get(edge.target)
+    const sourceNode = resolveExportEndpoint(edge.source)
+    const targetNode = resolveExportEndpoint(edge.target)
     if (!sourceNode || !targetNode) continue
 
     const fallback = chooseFallbackSides(sourceNode, targetNode)
-    const srcKind = sourceNode.record.type === 'shape' ? sourceNode.record.data.kind : 'rectangle'
-    const tgtKind = targetNode.record.type === 'shape' ? targetNode.record.data.kind : 'rectangle'
+    const srcKind = sourceNode.kind
+    const tgtKind = targetNode.kind
     const src = resolveAnchorGeometry({
       kind: srcKind,
       rect: sourceNode.rect,

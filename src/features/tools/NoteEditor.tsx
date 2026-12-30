@@ -1231,6 +1231,7 @@ export function NoteEditor({
                           role="option"
                           aria-selected={idx === mentionIndex}
                           className={`nexora-note-mention-option${idx === mentionIndex ? ' is-active' : ''}`}
+                          data-target-kind={option.targetKind}
                           data-testid={`mention-option-${option.targetId}`}
                           onMouseEnter={() => {
                             mentionIndexRef.current = idx
@@ -1239,7 +1240,9 @@ export function NoteEditor({
                           onClick={() => insertMentionOption(option)}
                         >
                           <span className="nexora-note-mention-option-name">{option.name}</span>
-                          <span className="nexora-note-mention-option-path">{option.path}</span>
+                          <span className="nexora-note-mention-option-path">
+                            {option.targetKind === 'group' ? 'Grupo' : 'Cartão'} · {option.path}
+                          </span>
                         </button>
                       ))
                     )}

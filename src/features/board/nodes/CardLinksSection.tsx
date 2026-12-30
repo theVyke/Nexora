@@ -61,21 +61,27 @@ export function CardLinksSection({
                 className="nx-card-links-item"
                 disabled={!link.available}
                 data-unavailable={!link.available ? 'true' : 'false'}
+                data-target-kind={link.targetKind}
                 data-testid={`card-link-item-${link.targetId}`}
                 aria-label={
                   link.available
-                    ? `Abrir ${link.displayName}${link.path ? ` em ${link.path}` : ''}`
+                    ? `Abrir ${link.targetKind === 'group' ? 'grupo ' : ''}${link.displayName}${link.path ? ` em ${link.path}` : ''}`
                     : `${link.displayName} (indisponível)`
                 }
                 title={
                   link.available
-                    ? `${link.displayName}${link.path ? ` · ${link.path}` : ''}`
+                    ? `${link.targetKind === 'group' ? 'Grupo' : 'Cartão'} · ${link.displayName}${link.path ? ` · ${link.path}` : ''}`
                     : 'Destino indisponível'
                 }
                 onClick={(event) => {
                   event.stopPropagation()
                   if (!link.available) return
-                  callbacks.onNavigateCardLink?.(record.id, link.targetCanvasId, link.targetId)
+                  callbacks.onNavigateCardLink?.(
+                    record.id,
+                    link.targetCanvasId,
+                    link.targetId,
+                    link.targetKind,
+                  )
                 }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
@@ -92,7 +98,9 @@ export function CardLinksSection({
                   <span className="nx-card-links-item-name">{link.displayName}</span>
                 </span>
                 {link.path && (
-                  <span className="nx-card-links-item-path">{link.path}</span>
+                  <span className="nx-card-links-item-path">
+                    {link.targetKind === 'group' ? 'Grupo' : 'Cartão'} · {link.path}
+                  </span>
                 )}
               </button>
             </li>

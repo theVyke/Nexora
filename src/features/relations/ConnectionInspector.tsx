@@ -69,6 +69,8 @@ export type ConnectionInspectorProps = {
   onConvertToLink?: (direction: 'source-to-target' | 'target-to-source') => void;
   hasLinkForward?: boolean;
   hasLinkReverse?: boolean;
+  canConvertForward?: boolean;
+  canConvertReverse?: boolean;
 };
 
 const HEX_COLOR_PATTERN = /^#[\da-f]{6}$/i;
@@ -188,6 +190,8 @@ export function ConnectionInspector({
   onConvertToLink,
   hasLinkForward = false,
   hasLinkReverse = false,
+  canConvertForward = true,
+  canConvertReverse = true,
 }: ConnectionInspectorProps) {
   const headingId = useId();
   const labelInputId = useId();
@@ -1113,7 +1117,7 @@ export function ConnectionInspector({
         );
       })}
 
-      {onConvertToLink && (
+      {onConvertToLink && (canConvertForward || canConvertReverse) && (
         <>
           <div className="nx-rel-divider" role="separator" />
           <section className="nx-rel-field" aria-label="Converter seta em vínculo explícito" data-testid="edge-convert-link-section">
@@ -1121,46 +1125,59 @@ export function ConnectionInspector({
             <p className="nx-rel-hint" style={{ margin: 0, fontSize: '12px', color: 'var(--nx-text-muted, #878783)' }}>
               A seta é apenas visual. Escolha a direção para criar um vínculo navegável unidirecional.
             </p>
-            <div className="nx-rel-option-grid" role="radiogroup" aria-label="Direção do vínculo">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={linkDirection === 'source-to-target'}
-                className="nx-rel-option-btn"
-                data-active={linkDirection === 'source-to-target' ? 'true' : 'false'}
-                onClick={() => setLinkDirection('source-to-target')}
-              >
-                {source} → {target}
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={linkDirection === 'target-to-source'}
-                className="nx-rel-option-btn"
-                data-active={linkDirection === 'target-to-source' ? 'true' : 'false'}
-                onClick={() => setLinkDirection('target-to-source')}
-              >
-                {target} → {source}
-              </button>
-            </div>
-            <button
-              type="button"
-              className="nx-rel-btn"
-              data-testid="edge-create-link-btn"
-              onClick={() => onConvertToLink(linkDirection)}
-              disabled={
-                (linkDirection === 'source-to-target' && hasLinkForward) ||
-                (linkDirection === 'target-to-source' && hasLinkReverse)
-              }
-            >
-              <Link2 size={15} strokeWidth={1.5} aria-hidden="true" />
-              <span>
-                {(linkDirection === 'source-to-target' && hasLinkForward) ||
-                (linkDirection === 'target-to-source' && hasLinkReverse)
-                  ? 'Vínculo já criado'
-                  : 'Criar vínculo'}
-              </span>
-            </button>
+            {(() => {
+              const effectiveDirection: 'source-to-target' | 'target-to-source' =
+                linkDirection === 'source-to-target' && canConvertForward
+                  ? 'source-to-target'
+                  : linkDirection === 'target-to-source' && canConvertReverse
+                    ? 'target-to-source'
+                    : canConvertForward
+                      ? 'source-to-target'
+                      : 'target-to-source';
+              const alreadyCreated =
+                (effectiveDirection === 'source-to-target' && hasLinkForward) ||
+                (effectiveDirection === 'target-to-source' && hasLinkReverse);
+              return (
+                <>
+                  <div className="nx-rel-option-grid" role="radiogroup" aria-label="Direção do vínculo">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={effectiveDirection === 'source-to-target'}
+                      disabled={!canConvertForward}
+                      className="nx-rel-option-btn"
+                      data-active={effectiveDirection === 'source-to-target' ? 'true' : 'false'}
+                      onClick={() => setLinkDirection('source-to-target')}
+                    >
+                      {source} → {target}
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={effectiveDirection === 'target-to-source'}
+                      disabled={!canConvertReverse}
+                      className="nx-rel-option-btn"
+                      data-active={effectiveDirection === 'target-to-source' ? 'true' : 'false'}
+                      onClick={() => setLinkDirection('target-to-source')}
+                    >
+                      {target} → {source}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="nx-rel-btn"
+                    data-testid="edge-create-link-btn"
+                    onClick={() => onConvertToLink(effectiveDirection)}
+                    disabled={alreadyCreated}
+                  >
+                    <Link2 size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>
+                      {alreadyCreated ? 'Vínculo já criado' : 'Criar vínculo'}
+                    </span>
+                  </button>
+                </>
+              );
+            })()}
           </section>
         </>
       )}

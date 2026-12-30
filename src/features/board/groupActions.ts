@@ -5,6 +5,7 @@ import type {
   NodeRecord,
   Position,
 } from '../../core/domain/canvas'
+import { preserveCardLinksOnDeletedEdges } from '../../core/domain/cardLinks'
 import { getResizeLimits, type NodeRect, type ResizeHandle } from './resize'
 import {
   computeGroupBounds,
@@ -322,7 +323,7 @@ export function removeMember(snapshot: CanvasSnapshot, nodeId: string): CanvasSn
   const now = Date.now()
   const shouldDissolve = remainingMemberCount < 2
 
-  const nextNodes = snapshot.nodes.map((node) => {
+  const rawNextNodes = snapshot.nodes.map((node) => {
     if (node.id === nodeId) {
       return withoutGroupId(node, now)
     }
@@ -332,6 +333,24 @@ export function removeMember(snapshot: CanvasSnapshot, nodeId: string): CanvasSn
     return node
   })
 
+  const deletedEdgeIds = shouldDissolve
+    ? new Set(
+        snapshot.edges
+          .filter((edge) => edge.source === groupId || edge.target === groupId)
+          .map((edge) => edge.id),
+      )
+    : new Set<string>()
+
+  const nextNodes =
+    deletedEdgeIds.size > 0
+      ? preserveCardLinksOnDeletedEdges(rawNextNodes, deletedEdgeIds)
+      : rawNextNodes
+
+  const nextEdges =
+    deletedEdgeIds.size > 0
+      ? snapshot.edges.filter((edge) => !deletedEdgeIds.has(edge.id))
+      : snapshot.edges
+
   const nextGroups = shouldDissolve
     ? snapshot.groups.filter((group) => group.id !== groupId)
     : snapshot.groups.map((group) => (group.id === groupId ? { ...group, updatedAt: now } : group))
@@ -339,6 +358,7 @@ export function removeMember(snapshot: CanvasSnapshot, nodeId: string): CanvasSn
   return {
     ...snapshot,
     nodes: nextNodes,
+    edges: nextEdges,
     groups: nextGroups,
   }
 }
@@ -347,14 +367,28 @@ export function ungroup(snapshot: CanvasSnapshot, id: string): CanvasSnapshot {
   findGroupOrThrow(snapshot, id)
 
   const now = Date.now()
-  const nextNodes = snapshot.nodes.map((node) =>
+  const rawNextNodes = snapshot.nodes.map((node) =>
     node.groupId === id ? withoutGroupId(node, now) : node,
   )
+  const deletedEdgeIds = new Set(
+    snapshot.edges
+      .filter((edge) => edge.source === id || edge.target === id)
+      .map((edge) => edge.id),
+  )
+  const nextNodes =
+    deletedEdgeIds.size > 0
+      ? preserveCardLinksOnDeletedEdges(rawNextNodes, deletedEdgeIds)
+      : rawNextNodes
+  const nextEdges =
+    deletedEdgeIds.size > 0
+      ? snapshot.edges.filter((edge) => !deletedEdgeIds.has(edge.id))
+      : snapshot.edges
   const nextGroups = snapshot.groups.filter((group) => group.id !== id)
 
   return {
     ...snapshot,
     nodes: nextNodes,
+    edges: nextEdges,
     groups: nextGroups,
   }
 }

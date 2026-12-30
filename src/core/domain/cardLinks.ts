@@ -346,21 +346,39 @@ export function removeCardLinkOrigin(
 export function convertEdgeToCardLink(
   nodes: readonly NodeRecord[],
   sourceNodeId: string,
-  targetNodeId: string,
+  targetId: string,
   edge: Pick<EdgeRecord, 'id' | 'canvasId'>,
-  options: { createdAt?: number | undefined; linkId?: string | undefined } = {},
+  options: {
+    createdAt?: number | undefined
+    linkId?: string | undefined
+    targetKind?: LinkTargetKind | undefined
+    targetLabel?: string | undefined
+    targetCanvasId?: string | undefined
+  } = {},
 ): NodeRecord[] {
-  if (sourceNodeId === targetNodeId) return [...nodes]
+  const targetKind: LinkTargetKind = options.targetKind ?? 'node'
+  if (targetKind === 'node' && sourceNodeId === targetId) return [...nodes]
   const sourceNode = nodes.find((node) => node.id === sourceNodeId)
-  const targetNode = nodes.find((node) => node.id === targetNodeId)
-  if (!sourceNode || !targetNode) return [...nodes]
+  if (!sourceNode) return [...nodes]
+
+  let targetCanvasId: string
+  let label: string
+  if (targetKind === 'group') {
+    targetCanvasId = options.targetCanvasId ?? edge.canvasId
+    label = options.targetLabel?.trim() || targetId
+  } else {
+    const targetNode = nodes.find((node) => node.id === targetId)
+    if (!targetNode) return [...nodes]
+    targetCanvasId = targetNode.canvasId || edge.canvasId
+    label = options.targetLabel?.trim() || getNodeDisplayName(targetNode)
+  }
 
   const now = options.createdAt ?? Date.now()
   const nextLinks = upsertCardLink(sourceNode.cardLinks, {
-    targetKind: 'node',
-    targetId: targetNode.id,
-    targetCanvasId: targetNode.canvasId || edge.canvasId,
-    label: getNodeDisplayName(targetNode),
+    targetKind,
+    targetId,
+    targetCanvasId,
+    label,
     origin: 'edge',
     sourceEdgeId: edge.id,
     createdAt: now,

@@ -711,7 +711,9 @@ export class DexieRepository implements DataRepository {
       if (record.canvasId !== canvas.id) throw new Error('O item pertence a outro canvas.')
     }
     for (const edge of edges) {
-      if (edge.source === edge.target || !nodeIds.has(edge.source) || !nodeIds.has(edge.target)) {
+      const hasSource = nodeIds.has(edge.source) || groupIds.has(edge.source)
+      const hasTarget = nodeIds.has(edge.target) || groupIds.has(edge.target)
+      if (edge.source === edge.target || !hasSource || !hasTarget) {
         throw new Error('Uma conexão exige dois elementos diferentes do mesmo canvas.')
       }
     }

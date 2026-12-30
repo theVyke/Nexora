@@ -128,7 +128,7 @@ export function NodeLinksInspectorSection({
                 >
                   <span style={{ fontWeight: 500, fontSize: '12px' }}>{option.name}</span>
                   <span style={{ fontSize: '11px', color: 'var(--nx-text-muted, #878783)' }}>
-                    {option.path}
+                    {option.targetKind === 'group' ? 'Grupo' : 'Cartão'} · {option.path}
                   </span>
                 </button>
               ))
@@ -168,7 +168,7 @@ export function NodeLinksInspectorSection({
                 </span>
                 {link.path && (
                   <span style={{ fontSize: '11px', color: 'var(--nx-text-muted, #878783)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {link.path}
+                    {link.targetKind === 'group' ? 'Grupo' : 'Cartão'} · {link.path}
                   </span>
                 )}
                 <span style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '1px' }}>

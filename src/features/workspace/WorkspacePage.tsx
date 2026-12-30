@@ -161,6 +161,7 @@ interface WorkspaceCanvasSessionProps {
   initialSnapshot: CanvasSnapshot;
   projectSnapshots: CanvasSnapshot[];
   focusNodeId: string | null;
+  focusGroupId?: string | null;
   focusRevealDescription?: boolean;
   focusQuery?: string | null;
   returnNodeId: string | null;
@@ -192,6 +193,7 @@ function WorkspaceCanvasSession({
   initialSnapshot,
   projectSnapshots,
   focusNodeId,
+  focusGroupId = null,
   focusRevealDescription = false,
   focusQuery = null,
   returnNodeId,
@@ -266,6 +268,7 @@ function WorkspaceCanvasSession({
   const initialReturnNodeRef = useRef(returnNodeId);
   const initialFocusNodeRef = useRef(focusNodeId);
   const appliedFocusNodeRef = useRef<string | null>(null);
+  const appliedFocusGroupRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!focusNodeId) {
@@ -289,6 +292,27 @@ function WorkspaceCanvasSession({
       onConsumeRestoreViewport();
     }
   }, [focusNodeId, focusRevealDescription, focusQuery, snapshot.canvas.id, pendingRestoreViewport, onConsumeRestoreViewport]);
+
+  useEffect(() => {
+    if (!focusGroupId) {
+      appliedFocusGroupRef.current = null;
+      return;
+    }
+    if (appliedFocusGroupRef.current === focusGroupId) return;
+    if (!snapshotRef.current.groups.some((group) => group.id === focusGroupId)) return;
+
+    appliedFocusGroupRef.current = focusGroupId;
+    const seq = ++locateSeqRef.current;
+    setLocateRequest({
+      kind: 'group',
+      id: focusGroupId,
+      seq,
+      ...(pendingRestoreViewport ? { viewport: pendingRestoreViewport } : {}),
+    });
+    if (pendingRestoreViewport) {
+      onConsumeRestoreViewport();
+    }
+  }, [focusGroupId, snapshot.canvas.id, pendingRestoreViewport, onConsumeRestoreViewport]);
 
   useEffect(() => {
     const targetNodeId = initialReturnNodeRef.current;
@@ -434,7 +458,12 @@ function WorkspaceCanvasSession({
   }, [canvases, projectSnapshots, snapshot]);
 
   const handleNavigateCardLink = useCallback(
-    (sourceNodeId: string, targetCanvasId: string, targetNodeId: string) => {
+    (
+      sourceNodeId: string,
+      targetCanvasId: string,
+      targetId: string,
+      targetKind: 'node' | 'group' = 'node',
+    ) => {
       const currentSnapshot = snapshotRef.current;
       const sourceNode = currentSnapshot.nodes.find((node) => node.id === sourceNodeId);
       const sourceLabel = sourceNode ? getNodeDisplayName(sourceNode) : 'origem';
@@ -449,17 +478,18 @@ function WorkspaceCanvasSession({
       if (targetCanvasId === currentSnapshot.canvas.id) {
         const seq = ++locateSeqRef.current;
         setLocateRequest({
-          kind: 'node',
-          id: targetNodeId,
+          kind: targetKind,
+          id: targetId,
           seq,
         });
         return;
       }
 
+      const queryKey = targetKind === 'group' ? 'group' : 'node';
       void safeTransition(() => {
         onRecordReturnNode(currentSnapshot.canvas.id, sourceNodeId);
         navigate(
-          `/workspace/${encodeURIComponent(workspace.id)}/canvas/${encodeURIComponent(targetCanvasId)}?node=${encodeURIComponent(targetNodeId)}`,
+          `/workspace/${encodeURIComponent(workspace.id)}/canvas/${encodeURIComponent(targetCanvasId)}?${queryKey}=${encodeURIComponent(targetId)}`,
         );
       });
     },
@@ -1325,6 +1355,10 @@ function WorkspaceRoute() {
     const value = searchParams.get('node')?.trim();
     return value ? value : null;
   }, [searchParams]);
+  const requestedGroupId = useMemo(() => {
+    const value = searchParams.get('group')?.trim();
+    return value ? value : null;
+  }, [searchParams]);
   const requestedRevealDescription = searchParams.get('reveal') === '1';
   const requestedSearchQuery = useMemo(() => {
     const value = searchParams.get('q')?.trim();
@@ -1629,6 +1663,7 @@ function WorkspaceRoute() {
           initialSnapshot={loadState.data.snapshot}
           projectSnapshots={loadState.data.projectSnapshots}
           focusNodeId={requestedNodeId}
+          focusGroupId={requestedGroupId}
           focusRevealDescription={requestedRevealDescription}
           focusQuery={requestedSearchQuery}
           returnNodeId={returnNodeByCanvasRef.current.get(loadState.data.snapshot.canvas.id) ?? null}

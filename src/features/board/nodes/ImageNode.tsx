@@ -311,7 +311,7 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
                   resolveMention={callbacks.resolveMentionTarget}
                   onOpenMention={
                     callbacks.onNavigateCardLink
-                      ? (targetCanvasId, targetId) => callbacks.onNavigateCardLink?.(record.id, targetCanvasId, targetId)
+                      ? (targetCanvasId, targetId, targetKind) => callbacks.onNavigateCardLink?.(record.id, targetCanvasId, targetId, targetKind)
                       : undefined
                   }
                 />

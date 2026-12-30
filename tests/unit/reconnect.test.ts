@@ -310,7 +310,7 @@ describe('reconnectEndpoint', () => {
     )
     expect(() =>
       reconnectEndpoint(snapshot, 'edge-1', 'target', 'cartao-inexistente', 'top'),
-    ).toThrow(/cartão de destino não encontrado/i)
+    ).toThrow(/elemento de destino não encontrado/i)
     expect(() =>
       reconnectEndpoint(snapshot, 'edge-1', 'middle' as 'target', 'forma-1', 'top'),
     ).toThrow(/extremidade da conexão inválida/i)

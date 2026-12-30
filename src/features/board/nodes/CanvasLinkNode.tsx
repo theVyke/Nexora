@@ -1,6 +1,6 @@
 import { cardTextStyle } from '../../tools/cardTextStyle'
 import type { Node, NodeProps } from '@xyflow/react'
-import { AlertCircle, ArrowUpRight, Layers, Link2 } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, Folder, Layers, Link2 } from 'lucide-react'
 import { isStableReferenceCard } from '../../../core/domain/cardLinks'
 import { getCardVisualStyle } from '../nodeStyle'
 import type { ReferenceNodeData, SubcanvasNodeData } from '../types'
@@ -100,7 +100,12 @@ export function ReferenceNode({ data, selected }: NodeProps<Node<ReferenceNodeDa
     event.stopPropagation()
     if (!isAvailable) return
     if (isStableLink && resolvedTarget && callbacks.onNavigateCardLink) {
-      callbacks.onNavigateCardLink(record.id, resolvedTarget.targetCanvasId, resolvedTarget.targetId)
+      callbacks.onNavigateCardLink(
+        record.id,
+        resolvedTarget.targetCanvasId,
+        resolvedTarget.targetId,
+        resolvedTarget.targetKind === 'group' ? 'group' : 'node',
+      )
       return
     }
     callbacks.onNavigateTarget(record.data.targetCanvasId, record.id)
@@ -117,6 +122,7 @@ export function ReferenceNode({ data, selected }: NodeProps<Node<ReferenceNodeDa
       data-border-opacity={String(borderOpacityPercent)}
       data-connect-target={isConnectTarget ? 'true' : 'false'}
       data-stable-link={isStableLink ? 'true' : 'false'}
+      data-target-kind={resolvedTarget?.targetKind ?? 'canvas'}
       data-unavailable={isAvailable ? 'false' : 'true'}
       data-testid={`node-${record.id}`}
       onDoubleClick={openTarget}
@@ -129,7 +135,11 @@ export function ReferenceNode({ data, selected }: NodeProps<Node<ReferenceNodeDa
         <div className="nexora-reference-top">
           <div className="nexora-reference-stable-main">
             {isAvailable ? (
-              <Link2 size={16} strokeWidth={1.75} className="nexora-reference-stable-icon" aria-hidden="true" />
+              resolvedTarget?.targetKind === 'group' ? (
+                <Folder size={16} strokeWidth={1.75} className="nexora-reference-stable-icon" aria-hidden="true" />
+              ) : (
+                <Link2 size={16} strokeWidth={1.75} className="nexora-reference-stable-icon" aria-hidden="true" />
+              )
             ) : (
               <AlertCircle size={16} strokeWidth={1.75} className="nexora-reference-stable-icon" aria-hidden="true" />
             )}

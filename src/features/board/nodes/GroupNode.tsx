@@ -3,6 +3,8 @@ import type { Node, NodeProps } from '@xyflow/react'
 import { clampFillOpacity, hexToRgba, normalizeHexColor } from '../nodeStyle'
 import { RESIZE_HANDLES, type ResizeHandle } from '../resize'
 import type { GroupNodeData } from '../types'
+import { toGroupFlowId } from '../types'
+import { NodeHandles } from './NodeHandles'
 
 const DEFAULT_GROUP_COLOR = '#878783'
 const DEFAULT_GROUP_FILL_OPACITY = 0.07
@@ -31,6 +33,7 @@ export function GroupNode({ data }: NodeProps<Node<GroupNodeData, 'group'>>) {
     isDragging,
     isResizing = false,
     dropPreview = null,
+    callbacks,
     onSelectGroup,
     onStartGroupDrag,
     onStartGroupResize,
@@ -95,6 +98,9 @@ export function GroupNode({ data }: NodeProps<Node<GroupNodeData, 'group'>>) {
       style={frameStyle}
       onClick={handleClick}
     >
+      {callbacks && (
+        <NodeHandles nodeId={toGroupFlowId(record.id)} callbacks={callbacks} />
+      )}
       <span className="nexora-group-corner tl" style={cornerStyle} aria-hidden="true" />
       <span className="nexora-group-corner tr" style={cornerStyle} aria-hidden="true" />
       <span className="nexora-group-corner bl" style={cornerStyle} aria-hidden="true" />

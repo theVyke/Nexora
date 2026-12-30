@@ -175,6 +175,7 @@ import {
   jsonContentToRichText,
   normalizeImageCrop,
   resolveGroupPadding,
+  fromGroupFlowId,
   toGroupFlowId,
   type BoardEdge as BoardEdgeType,
   type BoardNode,
@@ -396,7 +397,7 @@ function BoardCanvas({
   }, [linkTargetIndex, snapshot])
 
   const allLinkTargetOptions = useMemo(
-    () => listNodeLinkTargetOptions(effectiveLinkIndex),
+    () => listNodeLinkTargetOptions(effectiveLinkIndex, { includeGroups: true }),
     [effectiveLinkIndex],
   )
 
@@ -412,7 +413,9 @@ function BoardCanvas({
 
   const getMentionTargetOptionsCallback = useCallback(
     (excludeNodeId: string) =>
-      allLinkTargetOptions.filter((option) => option.targetId !== excludeNodeId),
+      allLinkTargetOptions.filter(
+        (option) => option.targetKind !== 'node' || option.targetId !== excludeNodeId,
+      ),
     [allLinkTargetOptions],
   )
 
@@ -501,13 +504,33 @@ function BoardCanvas({
   )
 
   const handleOpenCardLinkNavigation = useCallback(
-    (sourceNodeId: string, targetCanvasId: string, targetNodeId: string) => {
+    (
+      sourceNodeId: string,
+      targetCanvasId: string,
+      targetId: string,
+      targetKind: LinkTargetKind = 'node',
+    ) => {
       if (onNavigateCardLink) {
-        onNavigateCardLink(sourceNodeId, targetCanvasId, targetNodeId)
+        onNavigateCardLink(sourceNodeId, targetCanvasId, targetId, targetKind)
         return
       }
       if (targetCanvasId === snapshotRef.current.canvas.id) {
-        const targetNode = snapshotRef.current.nodes.find((node) => node.id === targetNodeId)
+        if (targetKind === 'group') {
+          const targetGroup = snapshotRef.current.groups.find((group) => group.id === targetId)
+          if (!targetGroup) return
+          const bounds = computeGroupBounds(targetGroup, snapshotRef.current.nodes)
+          selectGroup(targetGroup.id)
+          if (bounds) {
+            const currentZoom = reactFlow.getViewport().zoom || 1
+            void reactFlow.setCenter(
+              bounds.x + bounds.width / 2,
+              bounds.y + bounds.height / 2,
+              { zoom: currentZoom, duration: prefersReducedMotion() ? 0 : 220 },
+            )
+          }
+          return
+        }
+        const targetNode = snapshotRef.current.nodes.find((node) => node.id === targetId)
         if (!targetNode) return
         selectSingleNode(targetNode.id)
         const currentZoom = reactFlow.getViewport().zoom || 1
@@ -859,13 +882,29 @@ function BoardCanvas({
   }, [tool, shapeAnchor])
 
   const commitConnection = useCallback(
-    (sourceId: string, targetId: string, sourceHandle?: string, targetHandle?: string) => {
+    (rawSourceId: string, rawTargetId: string, sourceHandle?: string, targetHandle?: string) => {
+      const sourceId = fromGroupFlowId(rawSourceId) ?? rawSourceId
+      const targetId = fromGroupFlowId(rawTargetId) ?? rawTargetId
       if (sourceId === targetId) {
         return
       }
-      const sourceNode = snapshot.nodes.find((n) => n.id === sourceId)
-      const targetNode = snapshot.nodes.find((n) => n.id === targetId)
-      if (!sourceNode || !targetNode) {
+      const resolveEndpointBox = (endpointId: string) => {
+        const node = snapshot.nodes.find((n) => n.id === endpointId)
+        if (node) {
+          return { position: node.position, width: node.width, height: node.height }
+        }
+        const group = snapshot.groups.find((g) => g.id === endpointId)
+        if (group) {
+          const bounds = computeGroupBounds(group, snapshot.nodes)
+          if (bounds) {
+            return { position: { x: bounds.x, y: bounds.y }, width: bounds.width, height: bounds.height }
+          }
+        }
+        return null
+      }
+      const sourceBox = resolveEndpointBox(sourceId)
+      const targetBox = resolveEndpointBox(targetId)
+      if (!sourceBox || !targetBox) {
         return
       }
 
@@ -883,7 +922,10 @@ function BoardCanvas({
         return
       }
 
-      const autoHandles = chooseHandlesBetween(sourceNode, targetNode)
+      const autoHandles = chooseHandlesBetween(
+        sourceBox as NodeRecord,
+        targetBox as NodeRecord,
+      )
       const demo = isDemoSnapshot(snapshot)
       const defaultAnchorMode = getDefaultEdgeAnchorMode(demo)
       const now = Date.now()
@@ -1349,7 +1391,7 @@ function BoardCanvas({
 
   const handleStartConnectFromNode = useCallback(
     (nodeId: string) => {
-      if (snapshot.nodes.length < 2) {
+      if (snapshot.nodes.length + snapshot.groups.length < 2) {
         showNotice('Crie dois elementos para poder conectá-los.')
         return
       }
@@ -1357,22 +1399,24 @@ function BoardCanvas({
       setConnectState({ sourceNodeId: nodeId, sourceHandle: 'right' })
       boardRef.current?.focus()
     },
-    [snapshot.nodes.length, showNotice],
+    [snapshot.nodes.length, snapshot.groups.length, showNotice],
   )
 
   const handleConnectNodeChoice = useCallback(
-    (nodeId: string, handleId?: string) => {
+    (rawNodeId: string, handleId?: string) => {
       if (tool !== 'connect') {
         return
       }
+      const nodeId = fromGroupFlowId(rawNodeId) ?? rawNodeId
       if (!connectState) {
         setConnectState({ sourceNodeId: nodeId, sourceHandle: handleId ?? 'right' })
         return
       }
-      if (connectState.sourceNodeId === nodeId) {
+      const sourceId = fromGroupFlowId(connectState.sourceNodeId) ?? connectState.sourceNodeId
+      if (sourceId === nodeId) {
         return
       }
-      commitConnection(connectState.sourceNodeId, nodeId, connectState.sourceHandle, handleId)
+      commitConnection(sourceId, nodeId, connectState.sourceHandle, handleId)
     },
     [tool, connectState, commitConnection],
   )
@@ -2984,6 +3028,11 @@ function BoardCanvas({
 
   const flowNodes = useMemo<BoardNode[]>(() => {
     const groupNodes: BoardNode[] = []
+    const groupIdSet = new Set(snapshot.groups.map((g) => g.id))
+    const groupConnectCallbacks: NodeInteractionCallbacks =
+      callbacks.connectSourceId && groupIdSet.has(callbacks.connectSourceId)
+        ? { ...callbacks, connectSourceId: toGroupFlowId(callbacks.connectSourceId) }
+        : callbacks
     for (const baseGroup of snapshot.groups) {
       let group = baseGroup
       if (groupStylePreview && groupStylePreview.groupId === baseGroup.id) {
@@ -3034,6 +3083,7 @@ function BoardCanvas({
           isDragging,
           isResizing,
           dropPreview,
+          callbacks: groupConnectCallbacks,
           onSelectGroup: handleSelectGroup,
           onStartGroupDrag: handleStartGroupDrag,
           onStartGroupResize: handleStartGroupResize,
@@ -3235,8 +3285,9 @@ function BoardCanvas({
   ])
 
   const handleReconnect = useCallback(
-    (id: string, end: 'source' | 'target', nodeId: string, handle: string, anchor?: EdgeAnchor) => {
+    (id: string, end: 'source' | 'target', rawNodeId: string, handle: string, anchor?: EdgeAnchor) => {
       const current = snapshotRef.current
+      const nodeId = fromGroupFlowId(rawNodeId) ?? rawNodeId
       try {
         const next = reconnectEndpoint(current, id, end, nodeId, handle, anchor)
         if (next !== current) onCommit(next)
@@ -3315,6 +3366,9 @@ function BoardCanvas({
   })), [allNodesWithDraft, effectiveHeights])
 
   const flowEdges = useMemo<BoardEdgeType[]>(() => {
+    const groupIdSet = new Set(snapshot.groups.map((group) => group.id))
+    const toFlowEndpoint = (id: string) =>
+      groupIdSet.has(id) ? toGroupFlowId(id) : id
     const edges = groupDragPreview || Object.keys(dragPositions).length
       ? translateRoutes(snapshot.edges, snapshot.nodes, allNodesWithDraft)
       : snapshot.edges
@@ -3333,8 +3387,8 @@ function BoardCanvas({
       return {
         id: record.id,
         type: 'nexora',
-        source: record.source,
-        target: record.target,
+        source: toFlowEndpoint(record.source),
+        target: toFlowEndpoint(record.target),
         ...(record.sourceHandle !== undefined ? { sourceHandle: record.sourceHandle } : {}),
         ...(record.targetHandle !== undefined ? { targetHandle: record.targetHandle } : {}),
         selected: (selectedEdgeId === record.id || selectedEdgeIds.includes(record.id)) && color === undefined,
@@ -3962,14 +4016,24 @@ function BoardCanvas({
       const current = snapshotRef.current
       const fromId = direction === 'source-to-target' ? edge.source : edge.target
       const toId = direction === 'source-to-target' ? edge.target : edge.source
+      const sourceNode = current.nodes.find((node) => node.id === fromId)
+      if (!sourceNode) return
       const targetNode = current.nodes.find((node) => node.id === toId)
-      if (!targetNode) return
-      const nextNodes = convertEdgeToCardLink(current.nodes, fromId, toId, edge)
+      const targetGroup = targetNode ? undefined : current.groups.find((group) => group.id === toId)
+      if (!targetNode && !targetGroup) return
+      const nextNodes = targetGroup
+        ? convertEdgeToCardLink(current.nodes, fromId, targetGroup.id, edge, {
+            targetKind: 'group',
+            targetLabel: targetGroup.name,
+            targetCanvasId: targetGroup.canvasId,
+          })
+        : convertEdgeToCardLink(current.nodes, fromId, targetNode!.id, edge)
       onCommit({
         ...current,
         nodes: nextNodes,
       })
-      showNotice(`Vínculo criado para "${getNodeDisplayName(targetNode)}".`)
+      const displayName = targetGroup ? targetGroup.name : getNodeDisplayName(targetNode!)
+      showNotice(`Vínculo criado para "${displayName}".`)
     },
     [onCommit, showNotice],
   )
@@ -4522,14 +4586,18 @@ function BoardCanvas({
   const selectedEdgeSourceName = useMemo(() => {
     if (!selectedEdge) return ''
     const node = snapshot.nodes.find((n) => n.id === selectedEdge.source)
-    return node ? getNodeLabel(node) : selectedEdge.source
-  }, [selectedEdge, snapshot.nodes])
+    if (node) return getNodeLabel(node)
+    const group = snapshot.groups.find((g) => g.id === selectedEdge.source)
+    return group ? `Grupo: ${group.name}` : selectedEdge.source
+  }, [selectedEdge, snapshot.nodes, snapshot.groups])
 
   const selectedEdgeTargetName = useMemo(() => {
     if (!selectedEdge) return ''
     const node = snapshot.nodes.find((n) => n.id === selectedEdge.target)
-    return node ? getNodeLabel(node) : selectedEdge.target
-  }, [selectedEdge, snapshot.nodes])
+    if (node) return getNodeLabel(node)
+    const group = snapshot.groups.find((g) => g.id === selectedEdge.target)
+    return group ? `Grupo: ${group.name}` : selectedEdge.target
+  }, [selectedEdge, snapshot.nodes, snapshot.groups])
 
   const pendingDeleteNode = useMemo(() => {
     if (!pendingDeleteNodeId) {
@@ -5050,18 +5118,24 @@ function BoardCanvas({
               ? handleBezierChange(selectedEdge.id, undefined)
               : handleRoute(selectedEdge.id, undefined)}
             onConvertToLink={(direction) => handleConvertEdgeToLink(selectedEdge, direction)}
+            canConvertForward={snapshot.nodes.some((node) => node.id === selectedEdge.source)}
+            canConvertReverse={snapshot.nodes.some((node) => node.id === selectedEdge.target)}
             hasLinkForward={Boolean(
               snapshot.nodes
                 .find((node) => node.id === selectedEdge.source)
                 ?.cardLinks?.some(
-                  (link) => link.targetKind === 'node' && link.targetId === selectedEdge.target,
+                  (link) =>
+                    link.targetId === selectedEdge.target &&
+                    (link.targetKind === 'node' || link.targetKind === 'group'),
                 ),
             )}
             hasLinkReverse={Boolean(
               snapshot.nodes
                 .find((node) => node.id === selectedEdge.target)
                 ?.cardLinks?.some(
-                  (link) => link.targetKind === 'node' && link.targetId === selectedEdge.source,
+                  (link) =>
+                    link.targetId === selectedEdge.source &&
+                    (link.targetKind === 'node' || link.targetKind === 'group'),
                 ),
             )}
             onDelete={() => handleDeleteEdge(selectedEdge.id)}
@@ -5121,7 +5195,7 @@ function BoardCanvas({
             }}
             cardLinks={resolveNodeLinksCallback(selectedPropertyNode)}
             linkTargetOptions={allLinkTargetOptions.filter(
-              (option) => option.targetId !== selectedPropertyNode.id,
+              (option) => option.targetKind !== 'node' || option.targetId !== selectedPropertyNode.id,
             )}
             onAddCardLink={(target) => handleAddCardLink(selectedPropertyNode.id, target)}
             onRemoveCardLink={(linkId) => handleRemoveCardLink(selectedPropertyNode.id, linkId)}
@@ -5130,6 +5204,7 @@ function BoardCanvas({
                 selectedPropertyNode.id,
                 link.targetCanvasId,
                 link.targetId,
+                link.targetKind,
               )
             }
             onClose={() => {

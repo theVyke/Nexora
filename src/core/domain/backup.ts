@@ -528,8 +528,10 @@ export function validateWorkspaceBackup(backup: WorkspaceBackup): WorkspaceBacku
         throw new Error(`ID de conexão duplicado no backup: ${edge.id}.`)
       }
       edgeIds.add(edge.id)
-      if (edge.source === edge.target || !localNodeIds.has(edge.source) || !localNodeIds.has(edge.target)) {
-        throw new Error('Conexão referencia cartões inválidos ou inexistentes no canvas.')
+      const isValidEndpoint = (endpointId: string) =>
+        localNodeIds.has(endpointId) || localGroupIds.has(endpointId)
+      if (edge.source === edge.target || !isValidEndpoint(edge.source) || !isValidEndpoint(edge.target)) {
+        throw new Error('Conexão referencia elementos inválidos ou inexistentes no canvas.')
       }
     }
   }
@@ -786,8 +788,8 @@ export function remapWorkspaceBackup(
       ...edge,
       id: edgeIdMap.get(edge.id)!,
       canvasId: newCanvasId,
-      source: nodeIdMap.get(edge.source)!,
-      target: nodeIdMap.get(edge.target)!,
+      source: nodeIdMap.get(edge.source) ?? groupIdMap.get(edge.source)!,
+      target: nodeIdMap.get(edge.target) ?? groupIdMap.get(edge.target)!,
       ...(edge.bezierControls ? { bezierControls: structuredClone(edge.bezierControls) } : {}),
       ...(edge.manualRoute !== undefined ? { manualRoute: structuredClone(edge.manualRoute) } : {}),
       ...(edge.sourceAnchor ? { sourceAnchor: { ...edge.sourceAnchor } } : {}),

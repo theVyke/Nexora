@@ -805,6 +805,11 @@
     box-shadow var(--nexora-motion-select, 140ms) ease-out;
 }
 
+.nexora-group-frame > .nexora-handle.react-flow__handle[data-visible="true"] {
+  pointer-events: auto;
+  z-index: 4;
+}
+
 .nexora-group-frame[data-selected="true"] {
   border-color: var(--nexora-primary, #ef4e03) !important;
   box-shadow: 0 0 0 1px rgb(239 78 3 / 35%);

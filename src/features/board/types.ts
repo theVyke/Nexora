@@ -45,7 +45,12 @@ export type BoardProps = {
   onCommit: (next: CanvasSnapshot) => void
   onViewport: (v: Viewport) => void
   onNavigate: (id: string, nodeId: string) => void
-  onNavigateCardLink?: (sourceNodeId: string, targetCanvasId: string, targetNodeId: string) => void
+  onNavigateCardLink?: (
+    sourceNodeId: string,
+    targetCanvasId: string,
+    targetId: string,
+    targetKind?: LinkTargetKind,
+  ) => void
   onInsert: (kind: 'subcanvas' | 'reference', point: Position) => void
   onSelect: (id: string | null) => void
   subcanvasNames: Record<string, string>
@@ -240,7 +245,12 @@ export type NodeInteractionCallbacks = {
   onCloseProperties: () => void
   onUpdateImage: (nodeId: string, changes: ImageNodeUpdate) => void
   onNavigateTarget: (targetCanvasId: string, nodeId: string) => void
-  onNavigateCardLink?: (sourceNodeId: string, targetCanvasId: string, targetNodeId: string) => void
+  onNavigateCardLink?: (
+    sourceNodeId: string,
+    targetCanvasId: string,
+    targetId: string,
+    targetKind?: LinkTargetKind,
+  ) => void
   resolveNodeLinks?: (node: NodeRecord) => ResolvedCardLink[]
   resolveReferenceTarget?: (node: ReferenceCard) => ResolvedReferenceTarget
   getMentionTargetOptions?: (excludeNodeId: string) => LinkTargetOption[]
@@ -304,6 +314,7 @@ export type GroupNodeData = {
   isDragging: boolean
   isResizing?: boolean
   dropPreview?: 'enter' | 'exit' | 'dissolve' | null
+  callbacks?: NodeInteractionCallbacks
   onSelectGroup: (groupId: string) => void
   onStartGroupDrag: (groupId: string, event: React.PointerEvent<HTMLElement>) => void
   onStartGroupResize?: (

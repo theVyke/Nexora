@@ -74,6 +74,7 @@ export function resolveExportScope(
 
   const nodes = snapshot.nodes.filter((node) => includedIds.has(node.id))
 
+  const includedGroupIds = new Set<string>()
   const groups: GroupRecord[] = []
   let partialGroups = 0
   for (const group of snapshot.groups) {
@@ -82,6 +83,7 @@ export function resolveExportScope(
     const includedMembers = members.filter((node) => includedIds.has(node.id)).length
     if (includedMembers === members.length) {
       groups.push(group)
+      includedGroupIds.add(group.id)
     } else if (includedMembers > 0) {
       partialGroups += 1
     }
@@ -90,8 +92,8 @@ export function resolveExportScope(
   const edges: EdgeRecord[] = []
   let excludedEdges = 0
   for (const edge of snapshot.edges) {
-    const hasSource = includedIds.has(edge.source)
-    const hasTarget = includedIds.has(edge.target)
+    const hasSource = includedIds.has(edge.source) || includedGroupIds.has(edge.source)
+    const hasTarget = includedIds.has(edge.target) || includedGroupIds.has(edge.target)
     if (hasSource && hasTarget) {
       edges.push(edge)
     } else if (hasSource || hasTarget) {

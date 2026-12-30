@@ -3,7 +3,7 @@ import './ReconnectHandles.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useReactFlow, useStore } from '@xyflow/react'
 import type { EdgeAnchor, EdgeRecord, Position, ShapeKind } from '../../../core/domain/canvas'
-import { isGroupNodeId } from '../types'
+import { fromGroupFlowId } from '../types'
 import {
   createInternalAnchorFromPointer,
   createPerimeterAnchorFromPointer,
@@ -60,24 +60,28 @@ const GRIP_BOX_SCREEN_PX = 10
 
 function isValidNodeForEnd(
   candidateNodeId: string,
-  candidateNodeType: string | undefined,
+  _candidateNodeType: string | undefined,
   fixedNodeId: string,
   edgeId: string,
   edges: Array<{ id: string; source: string; target: string }>,
 ): boolean {
-  if (!candidateNodeId || candidateNodeType === 'group' || isGroupNodeId(candidateNodeId)) {
+  if (!candidateNodeId) {
     return false
   }
-  if (candidateNodeId === fixedNodeId) {
+  const normalizedCandidate = fromGroupFlowId(candidateNodeId) ?? candidateNodeId
+  const normalizedFixed = fromGroupFlowId(fixedNodeId) ?? fixedNodeId
+  if (normalizedCandidate === normalizedFixed) {
     return false
   }
   for (const edge of edges) {
     if (edge.id === edgeId) {
       continue
     }
+    const edgeSource = fromGroupFlowId(edge.source) ?? edge.source
+    const edgeTarget = fromGroupFlowId(edge.target) ?? edge.target
     const matchesPair =
-      (edge.source === fixedNodeId && edge.target === candidateNodeId) ||
-      (edge.source === candidateNodeId && edge.target === fixedNodeId)
+      (edgeSource === normalizedFixed && edgeTarget === normalizedCandidate) ||
+      (edgeSource === normalizedCandidate && edgeTarget === normalizedFixed)
     if (matchesPair) {
       return false
     }
@@ -89,16 +93,13 @@ function readHandleInfo(
   handleEl: HTMLElement,
 ): { nodeId: string; handle: string } | null {
   const nodeWrapper = handleEl.closest<HTMLElement>('.react-flow__node')
-  if (nodeWrapper?.classList.contains('react-flow__node-group')) {
-    return null
-  }
-  const nodeId =
+  const rawNodeId =
     handleEl.getAttribute('data-nodeid') ?? nodeWrapper?.getAttribute('data-id') ?? ''
   const handle = handleEl.getAttribute('data-handleid') ?? ''
-  if (!nodeId || !handle || isGroupNodeId(nodeId)) {
+  if (!rawNodeId || !handle) {
     return null
   }
-  return { nodeId, handle }
+  return { nodeId: rawNodeId, handle }
 }
 
 export function ReconnectHandles({
@@ -444,7 +445,7 @@ export function ReconnectHandles({
         onReconnectRef.current(
           activeRecord.id,
           session.end,
-          droppedTarget.nodeId,
+          fromGroupFlowId(droppedTarget.nodeId) ?? droppedTarget.nodeId,
           droppedTarget.handle,
           droppedTarget.customAnchor,
         )

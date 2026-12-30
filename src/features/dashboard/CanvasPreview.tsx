@@ -19,14 +19,32 @@ import { sampleSvgPath } from '../board/edges/labelGeometry';
 import { clampBorderOpacity, resolveEffectiveBorderRadius } from '../board/nodeStyle';
 import { computeGroupBounds } from '../board/types';
 
-function renderPreviewEdge(edge: EdgeRecord, byId: Map<string, NodeRecord>) {
-  const source = byId.get(edge.source);
-  const target = byId.get(edge.target);
+function renderPreviewEdge(
+  edge: EdgeRecord,
+  byId: Map<string, NodeRecord>,
+  groupRectById: Map<string, { x: number; y: number; width: number; height: number }>,
+) {
+  const resolveEndpoint = (endpointId: string) => {
+    const node = byId.get(endpointId);
+    if (node) {
+      return {
+        rect: { x: node.position.x, y: node.position.y, width: node.width, height: node.height },
+        kind: node.type === 'shape' ? node.data.kind : ('rectangle' as const),
+      };
+    }
+    const groupRect = groupRectById.get(endpointId);
+    if (groupRect) {
+      return { rect: groupRect, kind: 'rectangle' as const };
+    }
+    return null;
+  };
+  const source = resolveEndpoint(edge.source);
+  const target = resolveEndpoint(edge.target);
   if (!source || !target) return null;
-  const sourceRect = { x: source.position.x, y: source.position.y, width: source.width, height: source.height };
-  const targetRect = { x: target.position.x, y: target.position.y, width: target.width, height: target.height };
-  const sourceKind = source.type === 'shape' ? source.data.kind : 'rectangle';
-  const targetKind = target.type === 'shape' ? target.data.kind : 'rectangle';
+  const sourceRect = source.rect;
+  const targetRect = target.rect;
+  const sourceKind = source.kind;
+  const targetKind = target.kind;
   const a = resolveAnchorGeometry({
     kind: sourceKind,
     rect: sourceRect,
@@ -217,6 +235,7 @@ export function CanvasPreview({ snapshot }: { snapshot: CanvasSnapshot }) {
     const box = computeGroupBounds(group, nodes);
     return box ? [{ group, box }] : [];
   });
+  const groupRectById = new Map(frames.map(f => [f.group.id, f.box]));
   const boxes = [...nodes.map(n => ({ ...n.position, width: n.width, height: n.height })),
     ...frames.map(f => f.box)];
   const x = Math.min(...boxes.map(b => b.x));
@@ -233,7 +252,7 @@ export function CanvasPreview({ snapshot }: { snapshot: CanvasSnapshot }) {
         <rect {...box} rx="8" fill="none" stroke={group.color ?? '#656562'} strokeWidth="2" />
         <text x={box.x + 18} y={box.y + 31} fill="#c2c2bc" fontSize="22">{group.name}</text>
       </g>)}
-      {edges.filter((edge) => normalizeEdgeLayer(edge.layer) === 'behind').map((edge) => renderPreviewEdge(edge, byId))}
+      {edges.filter((edge) => normalizeEdgeLayer(edge.layer) === 'behind').map((edge) => renderPreviewEdge(edge, byId, groupRectById))}
       {sortNodesByLayer(nodes).map(n => {
         if (n.type === 'shape') {
           const isCircle = n.data.kind === 'circle';
@@ -301,7 +320,7 @@ export function CanvasPreview({ snapshot }: { snapshot: CanvasSnapshot }) {
           </foreignObject>}
         </svg>;
       })}
-      {edges.filter((edge) => normalizeEdgeLayer(edge.layer) === 'above').map((edge) => renderPreviewEdge(edge, byId))}
+      {edges.filter((edge) => normalizeEdgeLayer(edge.layer) === 'above').map((edge) => renderPreviewEdge(edge, byId, groupRectById))}
     </svg>
   </div>;
 }

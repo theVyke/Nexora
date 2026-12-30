@@ -26,7 +26,7 @@ export type CardLinkDialogProps = {
 
 export function CardLinkDialog({
   title = 'Criar cartão de vínculo',
-  description = 'Escolha um cartão de destino do projeto pelo nome e caminho.',
+  description = 'Escolha um cartão ou grupo de destino do projeto pelo tipo, nome e caminho.',
   confirmLabel = 'Criar vínculo',
   options,
   onConfirm,
@@ -185,7 +185,7 @@ export function CardLinkDialog({
 
         <div className="nx-rel-field">
           <label htmlFor={searchInputId} className="nx-rel-label">
-            Buscar cartão
+            Buscar destino
           </label>
           <div className="nx-rel-search-wrap">
             <span className="nx-rel-search-icon" aria-hidden="true">
@@ -204,13 +204,14 @@ export function CardLinkDialog({
             />
           </div>
 
-          <div className="nx-rel-choices" role="listbox" aria-label="Cartões disponíveis">
+          <div className="nx-rel-choices" role="listbox" aria-label="Destinos disponíveis">
             {filteredOptions.length === 0 ? (
-              <p className="nx-rel-empty">Nenhum cartão encontrado.</p>
+              <p className="nx-rel-empty">Nenhum destino encontrado.</p>
             ) : (
               filteredOptions.map((option, index) => {
                 const key = `${option.targetKind}:${option.targetId}`
                 const isSelected = selectedKey === key
+                const kindLabel = option.targetKind === 'group' ? 'Grupo' : 'Cartão'
                 return (
                   <button
                     key={key}
@@ -218,6 +219,7 @@ export function CardLinkDialog({
                     role="option"
                     aria-selected={isSelected}
                     className="nx-rel-choice"
+                    data-target-kind={option.targetKind}
                     disabled={isSubmitting}
                     onClick={() => {
                       setSelectedKey(key)
@@ -226,7 +228,9 @@ export function CardLinkDialog({
                     onKeyDown={(event) => handleChoiceKeyDown(event, index)}
                   >
                     <span className="nx-rel-choice-name">{option.name}</span>
-                    <span className="nx-rel-choice-path">{option.path}</span>
+                    <span className="nx-rel-choice-path">
+                      {kindLabel} · {option.path}
+                    </span>
                   </button>
                 )
               })
