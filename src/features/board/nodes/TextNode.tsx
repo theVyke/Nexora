@@ -17,6 +17,7 @@ import {
 import '../progressiveNotes.css'
 import { isRichTextEmpty, RichTextView } from '../richText'
 import { richTextToJsonContent, type TextNodeData } from '../types'
+import { CardLinksSection } from './CardLinksSection'
 import { ContextualBar } from './ContextualBar'
 import { NodeHandles } from './NodeHandles'
 import { ResizeHandles } from './ResizeHandles'
@@ -120,6 +121,7 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
           typography={record.data.typography}
           enableTypography
           enableAlignment
+          linkTargetOptions={callbacks.getMentionTargetOptions?.(record.id)}
           onConfirm={(nextTitle, nextContent, nextAlignment, nextMarks, typography) =>
             callbacks.onConfirmEdit(record.id, nextTitle, nextContent, nextAlignment, nextMarks, typography)
           }
@@ -159,9 +161,23 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
         )}
         {hasBody && (
           <div className="nexora-free-body" style={bodyStyle}>
-            <RichTextView document={record.data.content} />
+            <RichTextView
+              document={record.data.content}
+              onToggleTask={
+                callbacks.onToggleTaskItem
+                  ? (taskIndex, nextChecked) => callbacks.onToggleTaskItem?.(record.id, taskIndex, nextChecked)
+                  : undefined
+              }
+              resolveMention={callbacks.resolveMentionTarget}
+              onOpenMention={
+                callbacks.onNavigateCardLink
+                  ? (targetCanvasId, targetId) => callbacks.onNavigateCardLink?.(record.id, targetCanvasId, targetId)
+                  : undefined
+              }
+            />
           </div>
         )}
+        <CardLinksSection record={record} callbacks={callbacks} />
       </div>
     )
   }
@@ -219,7 +235,21 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
       {!isTitleOnly && !isCollapsed && (
         <div className="nexora-note-body" style={bodyStyle}>
           {hasBody ? (
-            <RichTextView document={record.data.content} highlightQuery={highlightQuery} />
+            <RichTextView
+              document={record.data.content}
+              highlightQuery={highlightQuery}
+              onToggleTask={
+                callbacks.onToggleTaskItem
+                  ? (taskIndex, nextChecked) => callbacks.onToggleTaskItem?.(record.id, taskIndex, nextChecked)
+                  : undefined
+              }
+              resolveMention={callbacks.resolveMentionTarget}
+              onOpenMention={
+                callbacks.onNavigateCardLink
+                  ? (targetCanvasId, targetId) => callbacks.onNavigateCardLink?.(record.id, targetCanvasId, targetId)
+                  : undefined
+              }
+            />
           ) : (
             descriptionState === undefined && (
               <p className="nexora-note-placeholder">Escreva uma nota…</p>
@@ -246,6 +276,7 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
           </button>
         </div>
       )}
+      <CardLinksSection record={record} callbacks={callbacks} />
     </article>
   )
 }

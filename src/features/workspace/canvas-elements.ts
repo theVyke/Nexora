@@ -3,6 +3,7 @@ import type {
   GroupRecord,
   NodeRecord,
   ShapeKind,
+  Viewport,
 } from '@/core/domain/canvas';
 import {
   buildSearchMatchSnippet,
@@ -16,6 +17,7 @@ export interface BoardLocateRequest {
   seq: number;
   revealDescription?: boolean;
   query?: string;
+  viewport?: Viewport;
 }
 
 export type CanvasElementTypeFilter =

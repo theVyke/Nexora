@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, Circle, Image, Layers, Link2, Shapes, Square, Triangle, Type } from 'lucide-react'
 import type { Position } from '../../../core/domain/canvas'
 
-export type InsertMenuAction = 'text' | 'image' | 'shape:rectangle' | 'shape:triangle' | 'shape:circle' | 'subcanvas' | 'reference'
+export type InsertMenuAction = 'text' | 'image' | 'shape:rectangle' | 'shape:triangle' | 'shape:circle' | 'subcanvas' | 'reference' | 'card-link'
 
 type InsertMenuProps = {
   anchor: Position
@@ -11,7 +11,7 @@ type InsertMenuProps = {
 }
 
 const MENU_WIDTH = 248
-const MENU_HEIGHT = 236
+const MENU_HEIGHT = 272
 const SHAPE_FLYOUT_WIDTH = 154
 const EDGE_MARGIN = 12
 
@@ -175,6 +175,18 @@ export function InsertMenu({ anchor, onSelect, onClose }: InsertMenuProps) {
         <span className="nexora-insert-item-left">
           <Link2 size={16} strokeWidth={1.5} aria-hidden="true" />
           <span>Vincular canvas</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        className="nexora-insert-item"
+        onClick={() => onSelect('card-link')}
+      >
+        <span className="nexora-insert-item-left">
+          <Link2 size={16} strokeWidth={1.5} aria-hidden="true" />
+          <span>Cartão de vínculo</span>
         </span>
       </button>
     </div>

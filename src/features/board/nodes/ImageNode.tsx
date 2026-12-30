@@ -20,6 +20,7 @@ import {
   type ImageNodeData,
 } from '../types'
 import { ContextualBar } from './ContextualBar'
+import { CardLinksSection } from './CardLinksSection'
 import { NodeHandles } from './NodeHandles'
 import { ResizeHandles } from './ResizeHandles'
 
@@ -280,6 +281,7 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
                 titleStyle={titleStyle}
                 bodyStyle={bodyStyle}
                 titleMarks={imageData.titleMarks}
+                linkTargetOptions={callbacks.getMentionTargetOptions?.(record.id)}
                 onConfirm={(title, content, _alignment, marks, typography) => callbacks.onConfirmEdit(record.id, title, content, undefined, marks, typography)}
                 onCancel={() => callbacks.onCancelEdit(record.id)}
               />
@@ -299,7 +301,20 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
             </h3>
             {hasRichCaption && caption ? (
               <div className="nexora-image-caption" style={{ ...bodyStyle, ...cardTextStyle(record.data.typography, 'body') }}>
-                <RichTextView document={caption} />
+                <RichTextView
+                  document={caption}
+                  onToggleTask={
+                    callbacks.onToggleTaskItem
+                      ? (taskIndex, nextChecked) => callbacks.onToggleTaskItem?.(record.id, taskIndex, nextChecked)
+                      : undefined
+                  }
+                  resolveMention={callbacks.resolveMentionTarget}
+                  onOpenMention={
+                    callbacks.onNavigateCardLink
+                      ? (targetCanvasId, targetId) => callbacks.onNavigateCardLink?.(record.id, targetCanvasId, targetId)
+                      : undefined
+                  }
+                />
               </div>
             ) : (
               hasPlainDescription && (
@@ -334,6 +349,8 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
           </button>
         </div>
       )}
+
+      <CardLinksSection record={record} callbacks={callbacks} />
 
       {zoomOpen && src && (
         <ImageZoomDialog

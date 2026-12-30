@@ -1,12 +1,24 @@
 import { Fragment, type ReactNode } from 'react'
-import { textAlignmentSchema, type RichText } from '../../core/domain/canvas'
+import { textAlignmentSchema, type LinkTargetKind, type RichText } from '../../core/domain/canvas'
 import { isSafeNoteLink } from '../tools/markdown'
 import { findNormalizedMatchRange } from './progressiveNotes'
 import './richText.css'
 
+export interface ResolvedMentionTarget {
+  targetKind: LinkTargetKind
+  targetId: string
+  targetCanvasId: string
+  displayName: string
+  path?: string | undefined
+  available: boolean
+}
+
 export function extractPlainText(node: RichText | undefined): string {
   if (!node) {
     return ''
+  }
+  if (node.type === 'mention') {
+    return typeof node.attrs?.label === 'string' ? node.attrs.label : ''
   }
   const own = node.text ?? ''
   if (!node.content || node.content.length === 0) {
@@ -16,7 +28,53 @@ export function extractPlainText(node: RichText | undefined): string {
 }
 
 export function isRichTextEmpty(doc: RichText | undefined): boolean {
-  return extractPlainText(doc).trim().length === 0
+  const hasMention = (node: RichText | undefined): boolean => {
+    if (!node) return false
+    if (node.type === 'mention') return true
+    return Array.isArray(node.content) && node.content.some(hasMention)
+  }
+  return extractPlainText(doc).trim().length === 0 && !hasMention(doc)
+}
+
+/**
+ * Alterna o estado `checked` do enésimo `taskItem` (em ordem de varredura DFS) de um `RichText`,
+ * preservando intactos todos os demais nós e listas antigas.
+ */
+export function toggleTaskItemAtIndex(
+  document: RichText,
+  targetIndex: number,
+  nextChecked: boolean,
+): RichText {
+  let currentIndex = 0
+  let changed = false
+
+  const visit = (node: RichText): RichText => {
+    if (node.type === 'taskItem') {
+      const idx = currentIndex
+      currentIndex += 1
+      const updatedChildren = Array.isArray(node.content) ? node.content.map(visit) : undefined
+      if (idx === targetIndex) {
+        changed = true
+        return {
+          ...node,
+          attrs: {
+            ...(node.attrs ?? {}),
+            checked: nextChecked,
+          },
+          ...(updatedChildren !== undefined ? { content: updatedChildren } : {}),
+        }
+      }
+      return updatedChildren !== undefined ? { ...node, content: updatedChildren } : node
+    }
+    if (!Array.isArray(node.content)) {
+      return node
+    }
+    const nextContent = node.content.map(visit)
+    return changed ? { ...node, content: nextContent } : node
+  }
+
+  const next = visit(document)
+  return changed ? next : document
 }
 
 function renderHighlightedText(
@@ -108,17 +166,143 @@ function renderMarks(
   }, base)
 }
 
-function renderNode(node: RichText, key: string, highlightQuery?: string): ReactNode {
+interface RenderContext {
+  highlightQuery?: string | undefined
+  onToggleTask?: ((taskIndex: number, nextChecked: boolean) => void) | undefined
+  resolveMention?: ((targetKind: LinkTargetKind, targetId: string, targetCanvasId: string, fallbackLabel?: string) => ResolvedMentionTarget) | undefined
+  onOpenMention?: ((targetCanvasId: string, targetId: string, targetKind: LinkTargetKind) => void) | undefined
+  taskCounter: { value: number }
+}
+
+function renderNode(node: RichText, key: string, ctx: RenderContext): ReactNode {
   if (node.type === 'text') {
     return (
       <Fragment key={key}>
-        {renderMarks(node.text ?? '', node.marks, key, highlightQuery)}
+        {renderMarks(node.text ?? '', node.marks, key, ctx.highlightQuery)}
       </Fragment>
     )
   }
 
+  if (node.type === 'mention') {
+    const targetKind: LinkTargetKind = node.attrs?.targetKind === 'group' ? 'group' : 'node'
+    const targetId = typeof node.attrs?.targetId === 'string' ? node.attrs.targetId : ''
+    const targetCanvasId =
+      typeof node.attrs?.targetCanvasId === 'string' ? node.attrs.targetCanvasId : ''
+    const fallbackLabel = typeof node.attrs?.label === 'string' ? node.attrs.label.trim() : ''
+    const resolved =
+      targetId && ctx.resolveMention
+        ? ctx.resolveMention(targetKind, targetId, targetCanvasId, fallbackLabel || undefined)
+        : {
+            targetKind,
+            targetId,
+            targetCanvasId,
+            displayName: fallbackLabel || 'Destino indisponível',
+            available: Boolean(targetId && !ctx.resolveMention),
+          }
+
+    const canOpen = resolved.available && Boolean(ctx.onOpenMention)
+    const labelText = `[[${resolved.displayName}]]`
+
+    return (
+      <button
+        key={key}
+        type="button"
+        className="nexora-rt-mention nodrag nopan"
+        disabled={!resolved.available || !ctx.onOpenMention}
+        data-unavailable={!resolved.available ? 'true' : 'false'}
+        data-target-kind={resolved.targetKind}
+        data-target-id={resolved.targetId}
+        data-testid={`mention-chip-${resolved.targetId || key}`}
+        aria-label={
+          resolved.available
+            ? `Abrir menção ${resolved.displayName}${resolved.path ? ` em ${resolved.path}` : ''}`
+            : `${resolved.displayName} (indisponível)`
+        }
+        title={
+          resolved.available
+            ? `${resolved.displayName}${resolved.path ? ` · ${resolved.path}` : ''}`
+            : 'Destino indisponível'
+        }
+        onMouseDown={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.stopPropagation()
+          }
+        }}
+        onClick={(event) => {
+          event.stopPropagation()
+          if (!canOpen) return
+          ctx.onOpenMention?.(resolved.targetCanvasId, resolved.targetId, resolved.targetKind)
+        }}
+      >
+        {labelText}
+      </button>
+    )
+  }
+
+  if (node.type === 'taskItem') {
+    const taskIndex = ctx.taskCounter.value
+    ctx.taskCounter.value += 1
+    const checked = node.attrs?.checked === true
+    const itemText = extractPlainText(node).replace(/\s+/g, ' ').trim()
+    const ariaLabel = itemText
+      ? `${checked ? 'Desmarcar' : 'Marcar'} tarefa: ${itemText}`
+      : checked
+        ? 'Desmarcar tarefa'
+        : 'Marcar tarefa'
+    const children = node.content?.map((child, idx) =>
+      renderNode(child, `${key}-${idx}`, ctx),
+    )
+
+    return (
+      <li
+        key={key}
+        className="nexora-rt-task-item"
+        data-type="taskItem"
+        data-checked={checked ? 'true' : 'false'}
+        data-testid={`task-item-${taskIndex}`}
+      >
+        <label
+          className="nexora-rt-task-checkbox-wrap nodrag nopan"
+          onMouseDown={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <input
+            type="checkbox"
+            className="nexora-rt-task-checkbox nodrag nopan"
+            checked={checked}
+            disabled={!ctx.onToggleTask}
+            aria-label={ariaLabel}
+            onMouseDown={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key === ' ' || event.key === 'Enter') {
+                event.stopPropagation()
+              }
+              if (event.key === 'Enter' && ctx.onToggleTask) {
+                event.preventDefault()
+                ctx.onToggleTask(taskIndex, !checked)
+              }
+            }}
+            onChange={(event) => {
+              event.stopPropagation()
+              ctx.onToggleTask?.(taskIndex, event.target.checked)
+            }}
+          />
+        </label>
+        <div className="nexora-rt-task-content">{children}</div>
+      </li>
+    )
+  }
+
   const children = node.content?.map((child, idx) =>
-    renderNode(child, `${key}-${idx}`, highlightQuery),
+    renderNode(child, `${key}-${idx}`, ctx),
   )
   const textAlign = textAlignmentSchema.safeParse(node.attrs?.textAlign).data
 
@@ -156,6 +340,12 @@ function renderNode(node: RichText, key: string, highlightQuery?: string): React
     case 'bulletList':
       return (
         <ul key={key} className="nexora-rt-ul">
+          {children}
+        </ul>
+      )
+    case 'taskList':
+      return (
+        <ul key={key} className="nexora-rt-task-list" data-type="taskList">
           {children}
         </ul>
       )
@@ -197,12 +387,30 @@ function renderNode(node: RichText, key: string, highlightQuery?: string): React
 export function RichTextView({
   document,
   highlightQuery,
+  onToggleTask,
+  resolveMention,
+  onOpenMention,
 }: {
   document: RichText
   highlightQuery?: string
+  onToggleTask?: (taskIndex: number, nextChecked: boolean) => void
+  resolveMention?: (
+    targetKind: LinkTargetKind,
+    targetId: string,
+    targetCanvasId: string,
+    fallbackLabel?: string,
+  ) => ResolvedMentionTarget
+  onOpenMention?: (targetCanvasId: string, targetId: string, targetKind: LinkTargetKind) => void
 }) {
   if (isRichTextEmpty(document)) {
     return null
   }
-  return <div className="nexora-rt">{renderNode(document, 'rt', highlightQuery)}</div>
+  const ctx: RenderContext = {
+    highlightQuery,
+    onToggleTask,
+    resolveMention,
+    onOpenMention,
+    taskCounter: { value: 0 },
+  }
+  return <div className="nexora-rt">{renderNode(document, 'rt', ctx)}</div>
 }

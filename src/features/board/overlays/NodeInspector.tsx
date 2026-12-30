@@ -14,6 +14,11 @@ import type { CardTypography } from '../../../core/domain/noteFonts'
 import { CardTypographyPanel, type TypographyField } from '../../tools/CardTypographyPanel'
 import { AlertTriangle, Check, Lock, RotateCcw, Unlock, X } from 'lucide-react'
 import type {
+  LinkTargetOption,
+  ResolvedCardLink,
+} from '../../../core/domain/cardLinks'
+import { NodeLinksInspectorSection } from './NodeLinksInspectorSection'
+import type {
   ImageNodeRecord,
   NodeRecord,
   NodeStyle,
@@ -104,6 +109,11 @@ export type NodeInspectorProps = {
   onClearDefaultStyle?: (scope: Exclude<StyleDefaultScope, 'system'>) => void
   onBorderPreviewChange?: (color: string | null) => void
   onStylePreviewChange?: (patch: Partial<NodeStyle> | null) => void
+  cardLinks?: readonly ResolvedCardLink[]
+  linkTargetOptions?: readonly LinkTargetOption[]
+  onAddCardLink?: (target: LinkTargetOption) => void
+  onRemoveCardLink?: (linkId: string) => void
+  onOpenCardLink?: (link: ResolvedCardLink) => void
   onClose: () => void
 }
 
@@ -567,6 +577,11 @@ export function NodeInspector({
   onClearDefaultStyle,
   onBorderPreviewChange,
   onStylePreviewChange,
+  cardLinks,
+  linkTargetOptions,
+  onAddCardLink,
+  onRemoveCardLink,
+  onOpenCardLink,
   onClose,
 }: NodeInspectorProps) {
   const [typographyOpen, setTypographyOpen] = useState(false)
@@ -1801,6 +1816,19 @@ export function NodeInspector({
             />
           </div>
         </div>
+      )}
+
+      {onAddCardLink && onRemoveCardLink && onOpenCardLink && (
+        <>
+          <div className="nx-node-inspector-divider" role="separator" />
+          <NodeLinksInspectorSection
+            links={cardLinks ?? []}
+            options={linkTargetOptions ?? []}
+            onAdd={onAddCardLink}
+            onRemove={onRemoveCardLink}
+            onOpen={onOpenCardLink}
+          />
+        </>
       )}
 
       <div className="nx-node-inspector-divider" role="separator" />

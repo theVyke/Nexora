@@ -351,6 +351,114 @@ function parseInlineTokens(tokens: Token[]): RichText[] {
   return nodes
 }
 
+function extractTaskPrefixFromListItem(
+  item: RichText,
+): { checked: boolean; item: RichText } | null {
+  if (item.type !== 'listItem' || !Array.isArray(item.content) || item.content.length === 0) {
+    return null
+  }
+  const first = item.content[0]
+  if (!first || first.type !== 'paragraph' || !Array.isArray(first.content) || first.content.length === 0) {
+    return null
+  }
+  const firstInline = first.content[0]
+  if (!firstInline || firstInline.type !== 'text' || (firstInline.marks && firstInline.marks.length > 0)) {
+    return null
+  }
+  const text = firstInline.text ?? ''
+  const match = /^\[([ xX])\](?:\s+(.*)|$)/.exec(text)
+  if (!match) {
+    return null
+  }
+  const checked = match[1].toLowerCase() === 'x'
+  const remainder = match[2] ?? ''
+  const nextInlineContent = [...first.content]
+  if (remainder.length > 0) {
+    nextInlineContent[0] = { ...firstInline, text: remainder }
+  } else {
+    nextInlineContent.shift()
+  }
+  const nextFirst: RichText =
+    nextInlineContent.length > 0
+      ? { ...first, content: nextInlineContent }
+      : { type: 'paragraph' }
+  return {
+    checked,
+    item: {
+      type: 'taskItem',
+      attrs: { checked },
+      content: [nextFirst, ...item.content.slice(1)],
+    },
+  }
+}
+
+function convertTaskBulletLists(nodes: RichText[]): RichText[] {
+  const result: RichText[] = []
+  for (const node of nodes) {
+    if (node.type === 'bulletList' && Array.isArray(node.content) && node.content.length > 0) {
+      const processedItems = node.content.map((child) => {
+        const task = extractTaskPrefixFromListItem(child)
+        if (task) {
+          return {
+            kind: 'task' as const,
+            node: {
+              ...task.item,
+              content: task.item.content ? convertTaskBulletLists(task.item.content) : [{ type: 'paragraph' }],
+            },
+          }
+        }
+        return {
+          kind: 'bullet' as const,
+          node: {
+            ...child,
+            ...(child.content ? { content: convertTaskBulletLists(child.content) } : {}),
+          },
+        }
+      })
+
+      const hasAnyTask = processedItems.some((entry) => entry.kind === 'task')
+      if (!hasAnyTask) {
+        result.push({
+          ...node,
+          content: processedItems.map((entry) => entry.node),
+        })
+        continue
+      }
+
+      // Agrupa itens contíguos do mesmo tipo (taskList vs bulletList) sem perder listas antigas.
+      let currentKind: 'task' | 'bullet' | null = null
+      let currentGroup: RichText[] = []
+      const flush = () => {
+        if (!currentKind || currentGroup.length === 0) return
+        result.push({
+          type: currentKind === 'task' ? 'taskList' : 'bulletList',
+          content: currentGroup,
+        })
+        currentGroup = []
+      }
+      for (const entry of processedItems) {
+        if (currentKind !== entry.kind) {
+          flush()
+          currentKind = entry.kind
+        }
+        currentGroup.push(entry.node)
+      }
+      flush()
+      continue
+    }
+
+    if (Array.isArray(node.content)) {
+      result.push({
+        ...node,
+        content: convertTaskBulletLists(node.content),
+      })
+    } else {
+      result.push(node)
+    }
+  }
+  return result
+}
+
 export function parseMarkdown(source: string): RichText {
   if (!source || source.trim().length === 0) {
     return richTextDocument('')
@@ -493,6 +601,7 @@ export function parseMarkdown(source: string): RichText {
     return richTextDocument('')
   }
 
+  root.content = convertTaskBulletLists(root.content)
   return root
 }
 
@@ -555,6 +664,20 @@ function normalizeInlinePieces(nodes: RichText[] | undefined): NormalizedInlineP
   for (const node of nodes) {
     if (node.type === 'hardBreak') {
       pieces.push({ kind: 'hardBreak', text: '', marks: [] })
+      continue
+    }
+    if (node.type === 'mention') {
+      const label = typeof node.attrs?.label === 'string' ? node.attrs.label.trim() : ''
+      const value = label ? `[[${label}]]` : ''
+      if (value.length === 0) {
+        continue
+      }
+      const previous = pieces[pieces.length - 1]
+      if (previous && previous.kind === 'text' && areMarksEqual(previous.marks, [])) {
+        previous.text += value
+      } else {
+        pieces.push({ kind: 'text', text: value, marks: [] })
+      }
       continue
     }
     if (node.type === 'text') {
@@ -706,7 +829,7 @@ function serializeBlockquote(node: RichText): string {
 }
 
 function isListNode(node: RichText): boolean {
-  return node.type === 'bulletList' || node.type === 'orderedList'
+  return node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'taskList'
 }
 
 function getOrderedListStart(node: RichText): number {
@@ -774,6 +897,21 @@ function serializeList(node: RichText, ordered: boolean): string {
     .join('\n')
 }
 
+function serializeTaskList(node: RichText): string {
+  const items = (node.content ?? []).filter((child) => child.type === 'taskItem')
+  if (items.length === 0) {
+    return ''
+  }
+
+  return items
+    .map((item) => {
+      const checked = item.attrs?.checked === true
+      const marker = checked ? '- [x] ' : '- [ ] '
+      return serializeListItem(item, marker)
+    })
+    .join('\n')
+}
+
 function serializeBlock(node: RichText): string {
   switch (node.type) {
     case 'paragraph':
@@ -787,6 +925,12 @@ function serializeBlock(node: RichText): string {
       return serializeList(node, false)
     case 'orderedList':
       return serializeList(node, true)
+    case 'taskList':
+      return serializeTaskList(node)
+    case 'taskItem': {
+      const checked = node.attrs?.checked === true
+      return serializeListItem(node, checked ? '- [x] ' : '- [ ] ')
+    }
     case 'listItem':
       return serializeListItem(node, '- ')
     case 'blockquote':

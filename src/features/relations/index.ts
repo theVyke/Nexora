@@ -9,3 +9,8 @@ export {
   type CanvasChoice,
   type CanvasDialogProps,
 } from './CanvasDialog';
+
+export {
+  CardLinkDialog,
+  type CardLinkDialogProps,
+} from './CardLinkDialog';

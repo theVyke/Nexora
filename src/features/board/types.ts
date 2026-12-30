@@ -9,11 +9,20 @@ import type {
   NodeStylePreset,
   NodeTypeKey,
   Position,
+  ReferenceCard,
   RichText,
   TextAlignment,
   TitleMark,
   Viewport,
 } from '../../core/domain/canvas'
+import type {
+  LinkTargetOption,
+  ProjectLinkTargetIndex,
+  ResolvedCardLink,
+  ResolvedReferenceTarget,
+} from '../../core/domain/cardLinks'
+import type { LinkTargetKind } from '../../core/domain/canvas'
+import type { ResolvedMentionTarget } from './richText'
 import type { JSONContent } from '@tiptap/react'
 import type { TextDescriptionState } from './progressiveNotes'
 import type { LayerOrderAction, NodeLayerBounds } from './cardActions'
@@ -25,6 +34,7 @@ export type LocateRequest = {
   seq: number
   revealDescription?: boolean
   query?: string
+  viewport?: Viewport
 }
 
 export type BoardProps = {
@@ -35,6 +45,7 @@ export type BoardProps = {
   onCommit: (next: CanvasSnapshot) => void
   onViewport: (v: Viewport) => void
   onNavigate: (id: string, nodeId: string) => void
+  onNavigateCardLink?: (sourceNodeId: string, targetCanvasId: string, targetNodeId: string) => void
   onInsert: (kind: 'subcanvas' | 'reference', point: Position) => void
   onSelect: (id: string | null) => void
   subcanvasNames: Record<string, string>
@@ -44,6 +55,7 @@ export type BoardProps = {
     nodeType: NodeTypeKey,
     preset: NodeStylePreset | null,
   ) => Promise<void> | void
+  linkTargetIndex?: ProjectLinkTargetIndex | undefined
 }
 
 export type BoardEdgeStyle = {
@@ -228,6 +240,17 @@ export type NodeInteractionCallbacks = {
   onCloseProperties: () => void
   onUpdateImage: (nodeId: string, changes: ImageNodeUpdate) => void
   onNavigateTarget: (targetCanvasId: string, nodeId: string) => void
+  onNavigateCardLink?: (sourceNodeId: string, targetCanvasId: string, targetNodeId: string) => void
+  resolveNodeLinks?: (node: NodeRecord) => ResolvedCardLink[]
+  resolveReferenceTarget?: (node: ReferenceCard) => ResolvedReferenceTarget
+  getMentionTargetOptions?: (excludeNodeId: string) => LinkTargetOption[]
+  resolveMentionTarget?: (
+    targetKind: LinkTargetKind,
+    targetId: string,
+    targetCanvasId: string,
+    fallbackLabel?: string,
+  ) => ResolvedMentionTarget
+  onToggleTaskItem?: (nodeId: string, taskIndex: number, nextChecked: boolean) => void
   onRequestRemoveReference: (nodeId: string) => void
   onDuplicateNode: (nodeId: string) => void
   onDeleteNode: (nodeId: string) => void

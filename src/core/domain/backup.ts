@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import { cardTypographySchema } from './noteFonts'
 import {
+  cardLinkSchema,
   edgeAppearanceFields,
+  linkTargetKindSchema,
   manualRouteSchema,
   normalizeTagName,
   shapeKindSchema,
@@ -10,12 +12,14 @@ import {
   titleMarkSchema,
   type CanvasRecord,
   type CanvasSnapshot,
+  type CardLink,
   type EdgeRecord,
   type GroupRecord,
   type NodeRecord,
   type RichText,
   type WorkspaceRecord,
 } from './canvas'
+import { remapRichTextMentions } from './cardLinks'
 
 export const BACKUP_FORMAT = 'nexora-workspace-backup' as const
 export const BACKUP_SCHEMA_VERSION = 1 as const
@@ -176,6 +180,7 @@ const strictNodeBaseSchema = z.object({
   height: z.number().finite().positive(),
   zIndex: z.number().int(),
   style: strictNodeStyleSchema.optional(),
+  cardLinks: z.array(cardLinkSchema).optional(),
   schemaVersion: version,
   createdAt: time,
   updatedAt: time,
@@ -184,6 +189,8 @@ const strictNodeBaseSchema = z.object({
 const strictTargetSchema = z.object({
   title: text,
   targetCanvasId: id,
+  targetKind: linkTargetKindSchema.optional(),
+  targetId: id.optional(),
   description: z.string().optional(),
   typography: cardTypographySchema.optional(),
 }).strict()
@@ -500,12 +507,15 @@ export function validateWorkspaceBackup(backup: WorkspaceBackup): WorkspaceBacku
           throw new Error('Cartão de subcanvas aponta para um canvas que não é filho deste quadro.')
         }
       } else if (node.type === 'reference') {
-        const target = canvasById.get(node.data.targetCanvasId)
-        if (!target) {
-          throw new Error('Cartão de referência aponta para um canvas inexistente.')
-        }
-        if (target.id === canvas.id) {
-          throw new Error('Cartão de referência não pode apontar para o próprio canvas.')
+        const hasStableTarget = typeof node.data.targetId === 'string' && node.data.targetId.length > 0
+        if (!hasStableTarget) {
+          const target = canvasById.get(node.data.targetCanvasId)
+          if (!target) {
+            throw new Error('Cartão de referência aponta para um canvas inexistente.')
+          }
+          if (target.id === canvas.id) {
+            throw new Error('Cartão de referência não pode apontar para o próprio canvas.')
+          }
         }
       }
     }
@@ -594,6 +604,7 @@ export function remapWorkspaceBackup(
   const newWorkspaceId = createId()
   const canvasIdMap = new Map<string, string>()
   const nodeIdMap = new Map<string, string>()
+  const edgeIdMap = new Map<string, string>()
   const groupIdMap = new Map<string, string>()
   const tagIdMap = new Map<string, string>()
 
@@ -608,6 +619,9 @@ export function remapWorkspaceBackup(
     }
     for (const node of snapshot.nodes) {
       nodeIdMap.set(node.id, createId())
+    }
+    for (const edge of snapshot.edges) {
+      edgeIdMap.set(edge.id, createId())
     }
   }
 
@@ -653,6 +667,24 @@ export function remapWorkspaceBackup(
     }))
 
     const remappedNodes: NodeRecord[] = nodes.map((node) => {
+      const remappedCardLinks: CardLink[] | undefined = node.cardLinks?.map((link) => {
+        const mappedTargetId =
+          link.targetKind === 'group'
+            ? (groupIdMap.get(link.targetId) ?? createId())
+            : (nodeIdMap.get(link.targetId) ?? createId())
+        const mappedTargetCanvasId = canvasIdMap.get(link.targetCanvasId) ?? createId()
+        const mappedSourceEdgeId = link.sourceEdgeId ? edgeIdMap.get(link.sourceEdgeId) : undefined
+
+        return {
+          ...link,
+          id: createId(),
+          targetId: mappedTargetId,
+          targetCanvasId: mappedTargetCanvasId,
+          origins: [...link.origins],
+          ...(mappedSourceEdgeId !== undefined ? { sourceEdgeId: mappedSourceEdgeId } : {}),
+        }
+      })
+
       const base = {
         ...node,
         id: nodeIdMap.get(node.id)!,
@@ -660,8 +692,9 @@ export function remapWorkspaceBackup(
         position: { ...node.position },
         ...(node.groupId !== undefined ? { groupId: groupIdMap.get(node.groupId)! } : {}),
         ...(node.style !== undefined ? { style: { ...node.style } } : {}),
+        ...(remappedCardLinks !== undefined ? { cardLinks: remappedCardLinks } : {}),
       }
-      if (base.type === 'subcanvas' || base.type === 'reference') {
+      if (base.type === 'subcanvas') {
         return {
           ...base,
           data: {
@@ -670,12 +703,88 @@ export function remapWorkspaceBackup(
           },
         }
       }
+      if (base.type === 'reference') {
+        const hasStableTarget = typeof base.data.targetId === 'string' && base.data.targetId.length > 0
+        if (hasStableTarget) {
+          const targetKind = base.data.targetKind ?? 'node'
+          const mappedTargetId =
+            targetKind === 'group'
+              ? (groupIdMap.get(base.data.targetId!) ?? createId())
+              : (nodeIdMap.get(base.data.targetId!) ?? createId())
+          return {
+            ...base,
+            data: {
+              ...base.data,
+              targetCanvasId: canvasIdMap.get(base.data.targetCanvasId) ?? createId(),
+              targetKind,
+              targetId: mappedTargetId,
+            },
+          }
+        }
+        return {
+          ...base,
+          data: {
+            ...base.data,
+            targetCanvasId: canvasIdMap.get(base.data.targetCanvasId)!,
+          },
+        }
+      }
+      if (base.type === 'text') {
+        return structuredClone({
+          ...base,
+          data: {
+            ...base.data,
+            content: remapRichTextMentions(base.data.content, {
+              nodeIdMap,
+              groupIdMap,
+              canvasIdMap,
+              createId,
+            }),
+          },
+        })
+      }
+      if (base.type === 'shape') {
+        return structuredClone({
+          ...base,
+          data: {
+            ...base.data,
+            ...(base.data.content !== undefined
+              ? {
+                  content: remapRichTextMentions(base.data.content, {
+                    nodeIdMap,
+                    groupIdMap,
+                    canvasIdMap,
+                    createId,
+                  }),
+                }
+              : {}),
+          },
+        })
+      }
+      if (base.type === 'image') {
+        return structuredClone({
+          ...base,
+          data: {
+            ...base.data,
+            ...(base.data.caption !== undefined
+              ? {
+                  caption: remapRichTextMentions(base.data.caption, {
+                    nodeIdMap,
+                    groupIdMap,
+                    canvasIdMap,
+                    createId,
+                  }),
+                }
+              : {}),
+          },
+        })
+      }
       return structuredClone(base)
     })
 
     const remappedEdges: EdgeRecord[] = edges.map((edge) => ({
       ...edge,
-      id: createId(),
+      id: edgeIdMap.get(edge.id)!,
       canvasId: newCanvasId,
       source: nodeIdMap.get(edge.source)!,
       target: nodeIdMap.get(edge.target)!,

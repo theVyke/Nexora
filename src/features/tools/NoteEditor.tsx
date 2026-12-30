@@ -30,16 +30,20 @@ import {
   Link2,
   List,
   ListOrdered,
+  ListTodo,
   Quote,
   Strikethrough,
 } from 'lucide-react'
 import { textAlignmentSchema, type RichText, type TextAlignment, type TitleMark } from '../../core/domain/canvas'
+import { filterLinkTargetOptions, type LinkTargetOption } from '../../core/domain/cardLinks'
 import type { CardTypography } from '../../core/domain/noteFonts'
 import { CardTypographyPanel, type TypographyField } from './CardTypographyPanel'
 import { cardTextStyle } from './cardTextStyle'
 import type { TextDescriptionState } from '../board/progressiveNotes'
 import { isSafeNoteLink, parseMarkdown, serializeMarkdown } from './markdown'
 import { NoteHighlightMark, NoteLinkMark } from './noteMarks'
+import { findActiveMentionQuery, NoteMentionNode, type ActiveMentionQuery } from './noteMentions'
+import { NoteTaskItem, NoteTaskList } from './noteTasks'
 import { getTitleMarkStyle } from './titleFormatting'
 import './NoteEditor.css'
 
@@ -67,6 +71,7 @@ export interface NoteEditorProps {
   contentAriaLabel?: string
   allowEmptyContent?: boolean
   shapeMode?: boolean
+  linkTargetOptions?: readonly LinkTargetOption[]
 }
 
 const nextAlignment: Record<TextAlignment, TextAlignment> = {
@@ -163,6 +168,7 @@ function looksLikeMarkdown(source: string): boolean {
   const normalized = source.replace(/\r\n?/g, '\n')
   return (
     /(^|\n)#{1,6}\s+\S/.test(normalized) ||
+    /(^|\n)\s*[-*+]\s+\[[ xX]\](\s|$)/.test(normalized) ||
     /(^|\n)\s*[-*+]\s+\S/.test(normalized) ||
     /(^|\n)\s*\d+\.\s+\S/.test(normalized) ||
     /(^|\n)>\s+\S/.test(normalized) ||
@@ -210,6 +216,7 @@ export function NoteEditor({
   contentAriaLabel,
   allowEmptyContent = false,
   shapeMode = false,
+  linkTargetOptions = [],
 }: NoteEditorProps) {
   const isTitleOnly = descriptionState === 'absent'
   const containerRef = useRef<HTMLDivElement>(null)
@@ -277,13 +284,94 @@ export function NoteEditor({
   const [markdownDraft, setMarkdownDraft] = useState('')
   const markdownDraftRef = useRef('')
 
+  const [mentionQuery, setMentionQuery] = useState<ActiveMentionQuery | null>(null)
+  const mentionQueryRef = useRef<ActiveMentionQuery | null>(null)
+  const [mentionIndex, setMentionIndex] = useState(0)
+  const mentionIndexRef = useRef(0)
+  const linkTargetOptionsRef = useRef(linkTargetOptions)
+  linkTargetOptionsRef.current = linkTargetOptions
+
+  const mentionMatches = mentionQuery
+    ? filterLinkTargetOptions(linkTargetOptions, mentionQuery.query).slice(0, 8)
+    : []
+  const mentionMatchesRef = useRef(mentionMatches)
+  mentionMatchesRef.current = mentionMatches
+
+  const updateMentionQueryFromEditor = useCallback((currentEditor: Editor) => {
+    if (linkTargetOptionsRef.current.length === 0) {
+      if (mentionQueryRef.current !== null) {
+        mentionQueryRef.current = null
+        setMentionQuery(null)
+      }
+      return
+    }
+    const { selection } = currentEditor.state
+    if (!selection.empty) {
+      if (mentionQueryRef.current !== null) {
+        mentionQueryRef.current = null
+        setMentionQuery(null)
+      }
+      return
+    }
+    const { $from } = selection
+    const textBefore = $from.parent.textBetween(0, $from.parentOffset, '\n', '\uFFFC')
+    const found = findActiveMentionQuery(textBefore, selection.from)
+    if (!found) {
+      if (mentionQueryRef.current !== null) {
+        mentionQueryRef.current = null
+        setMentionQuery(null)
+      }
+      return
+    }
+    const prev = mentionQueryRef.current
+    if (!prev || prev.from !== found.from || prev.to !== found.to || prev.query !== found.query) {
+      mentionQueryRef.current = found
+      setMentionQuery(found)
+      if (!prev || prev.query !== found.query) {
+        mentionIndexRef.current = 0
+        setMentionIndex(0)
+      }
+    }
+  }, [])
+
+  const insertMentionOption = useCallback((option: LinkTargetOption) => {
+    const currentEditor = editorRef.current
+    const active = mentionQueryRef.current
+    if (!currentEditor || !active) return
+    currentEditor
+      .chain()
+      .focus()
+      .insertContentAt(
+        { from: active.from, to: active.to },
+        [
+          {
+            type: 'mention',
+            attrs: {
+              targetKind: option.targetKind,
+              targetId: option.targetId,
+              targetCanvasId: option.targetCanvasId,
+              label: option.name,
+            },
+          },
+          { type: 'text', text: ' ' },
+        ],
+      )
+      .run()
+    mentionQueryRef.current = null
+    setMentionQuery(null)
+    mentionIndexRef.current = 0
+    setMentionIndex(0)
+    setBodyEmpty(false)
+    setFormatVersion((v) => v + 1)
+  }, [])
+
   const onConfirmRef = useRef(onConfirm)
   const onCancelRef = useRef(onCancel)
   onConfirmRef.current = onConfirm
   onCancelRef.current = onCancel
 
   const editor = useEditor({
-    extensions: [StarterKit, NoteHighlightMark, NoteLinkMark, NoteAlignment],
+    extensions: [StarterKit, NoteHighlightMark, NoteLinkMark, NoteAlignment, NoteTaskList, NoteTaskItem, NoteMentionNode],
     content,
     immediatelyRender: true,
     editorProps: {
@@ -321,9 +409,11 @@ export function NoteEditor({
     },
     onUpdate: ({ editor: currentEditor }) => {
       setBodyEmpty(currentEditor.getText().trim().length === 0)
+      updateMentionQueryFromEditor(currentEditor)
       setFormatVersion((v) => v + 1)
     },
-    onSelectionUpdate: () => {
+    onSelectionUpdate: ({ editor: currentEditor }) => {
+      updateMentionQueryFromEditor(currentEditor)
       setFormatVersion((v) => v + 1)
     },
   })
@@ -474,6 +564,40 @@ export function NoteEditor({
         return
       }
 
+      if (mentionQueryRef.current && !markdownModeRef.current) {
+        const matches = mentionMatchesRef.current
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          mentionQueryRef.current = null
+          setMentionQuery(null)
+          return
+        }
+        if (matches.length > 0 && event.key === 'ArrowDown') {
+          event.preventDefault()
+          event.stopPropagation()
+          const next = (mentionIndexRef.current + 1) % matches.length
+          mentionIndexRef.current = next
+          setMentionIndex(next)
+          return
+        }
+        if (matches.length > 0 && event.key === 'ArrowUp') {
+          event.preventDefault()
+          event.stopPropagation()
+          const next = (mentionIndexRef.current - 1 + matches.length) % matches.length
+          mentionIndexRef.current = next
+          setMentionIndex(next)
+          return
+        }
+        if (matches.length > 0 && event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+          event.preventDefault()
+          event.stopPropagation()
+          const chosen = matches[mentionIndexRef.current] ?? matches[0]
+          if (chosen) insertMentionOption(chosen)
+          return
+        }
+      }
+
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
@@ -503,7 +627,7 @@ export function NoteEditor({
         commit()
       }
     },
-    [alignmentTarget, cancel, closeLinkPanel, commit, fontField, isImeActive, toolbarPanel],
+    [alignmentTarget, cancel, closeLinkPanel, commit, fontField, insertMentionOption, isImeActive, toolbarPanel],
   )
 
   const handleTitleKeyDown = useCallback(
@@ -884,6 +1008,19 @@ export function NoteEditor({
         <button
           type="button"
           className="nexora-note-editor-formatbtn"
+          aria-label="Lista de tarefas"
+          title="Lista de tarefas"
+          aria-pressed={editor?.isActive('taskList') ?? false}
+          disabled={markdownMode}
+          onMouseDown={preventFocusLoss}
+          onClick={() => runFormatCommand(() => editor?.chain().focus().toggleTaskList().run())}
+        >
+          <ListTodo size={15} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          className="nexora-note-editor-formatbtn"
           aria-label="Citação"
           title="Citação"
           aria-pressed={editor?.isActive('blockquote') ?? false}
@@ -1076,6 +1213,38 @@ export function NoteEditor({
                   </span>
                 ) : null}
                 <EditorContent editor={editor} onFocus={() => setAlignmentTarget('body')} />
+                {mentionQuery ? (
+                  <div
+                    className="nexora-note-mention-menu"
+                    role="listbox"
+                    aria-label="Sugestões de menção"
+                    data-testid="mention-suggestions"
+                    onMouseDown={(event) => event.preventDefault()}
+                  >
+                    {mentionMatches.length === 0 ? (
+                      <div className="nexora-note-mention-empty">Nenhum destino encontrado</div>
+                    ) : (
+                      mentionMatches.map((option, idx) => (
+                        <button
+                          key={`${option.targetKind}:${option.targetId}`}
+                          type="button"
+                          role="option"
+                          aria-selected={idx === mentionIndex}
+                          className={`nexora-note-mention-option${idx === mentionIndex ? ' is-active' : ''}`}
+                          data-testid={`mention-option-${option.targetId}`}
+                          onMouseEnter={() => {
+                            mentionIndexRef.current = idx
+                            setMentionIndex(idx)
+                          }}
+                          onClick={() => insertMentionOption(option)}
+                        >
+                          <span className="nexora-note-mention-option-name">{option.name}</span>
+                          <span className="nexora-note-mention-option-path">{option.path}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                ) : null}
               </div>
             )}
           </>

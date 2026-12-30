@@ -12,6 +12,7 @@ import {
 import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
   ChevronDown,
   FilePenLine,
@@ -33,9 +34,14 @@ import type {
   CanvasRecord,
   CanvasSnapshot,
   Position,
+  Viewport,
   WorkspaceRecord,
   WorkspaceTag,
 } from '@/core/domain/canvas';
+import {
+  buildProjectLinkTargetIndex,
+  getNodeDisplayName,
+} from '@/core/domain/cardLinks';
 import type { DataRepository } from '@/core/repositories/data-repository';
 import { demoIds } from '@/infrastructure/database/dexie/demo-data';
 import { openNexoraRepository } from '@/infrastructure/database/dexie/dexie-repository';
@@ -61,10 +67,18 @@ import {
 } from './workspace-tree';
 import './WorkspacePage.css';
 
+interface LinkReturnEntry {
+  sourceCanvasId: string;
+  sourceNodeId: string;
+  sourceLabel: string;
+  sourceViewport: Viewport;
+}
+
 interface LoadedCanvasData {
   workspace: WorkspaceRecord;
   canvases: CanvasRecord[];
   snapshot: CanvasSnapshot;
+  projectSnapshots: CanvasSnapshot[];
 }
 
 interface PendingInsert {
@@ -145,10 +159,16 @@ interface WorkspaceCanvasSessionProps {
   workspace: WorkspaceRecord;
   canvases: CanvasRecord[];
   initialSnapshot: CanvasSnapshot;
+  projectSnapshots: CanvasSnapshot[];
   focusNodeId: string | null;
   focusRevealDescription?: boolean;
   focusQuery?: string | null;
   returnNodeId: string | null;
+  returnEntry: LinkReturnEntry | null;
+  pendingRestoreViewport: Viewport | null;
+  onConsumeRestoreViewport: () => void;
+  onPushLinkReturn: (entry: LinkReturnEntry) => void;
+  onPopLinkReturn: () => void;
   navOpen: boolean;
   navPinned: boolean;
   navTab: 'canvases' | 'elements';
@@ -170,10 +190,16 @@ function WorkspaceCanvasSession({
   workspace,
   canvases,
   initialSnapshot,
+  projectSnapshots,
   focusNodeId,
   focusRevealDescription = false,
   focusQuery = null,
   returnNodeId,
+  returnEntry,
+  pendingRestoreViewport,
+  onConsumeRestoreViewport,
+  onPushLinkReturn,
+  onPopLinkReturn,
   navOpen,
   navPinned,
   navTab,
@@ -257,8 +283,12 @@ function WorkspaceCanvasSession({
       seq,
       ...(focusRevealDescription ? { revealDescription: true } : {}),
       ...(focusQuery ? { query: focusQuery } : {}),
+      ...(pendingRestoreViewport ? { viewport: pendingRestoreViewport } : {}),
     });
-  }, [focusNodeId, focusRevealDescription, focusQuery, snapshot.canvas.id]);
+    if (pendingRestoreViewport) {
+      onConsumeRestoreViewport();
+    }
+  }, [focusNodeId, focusRevealDescription, focusQuery, snapshot.canvas.id, pendingRestoreViewport, onConsumeRestoreViewport]);
 
   useEffect(() => {
     const targetNodeId = initialReturnNodeRef.current;
@@ -395,6 +425,68 @@ function WorkspaceCanvasSession({
     },
     [onNavigateCanvas, onRecordReturnNode, safeTransition],
   );
+
+  const linkTargetIndex = useMemo(() => {
+    const mergedSnapshots = projectSnapshots.some((item) => item.canvas.id === snapshot.canvas.id)
+      ? projectSnapshots.map((item) => (item.canvas.id === snapshot.canvas.id ? snapshot : item))
+      : [...projectSnapshots, snapshot];
+    return buildProjectLinkTargetIndex(canvases, mergedSnapshots);
+  }, [canvases, projectSnapshots, snapshot]);
+
+  const handleNavigateCardLink = useCallback(
+    (sourceNodeId: string, targetCanvasId: string, targetNodeId: string) => {
+      const currentSnapshot = snapshotRef.current;
+      const sourceNode = currentSnapshot.nodes.find((node) => node.id === sourceNodeId);
+      const sourceLabel = sourceNode ? getNodeDisplayName(sourceNode) : 'origem';
+      const entry: LinkReturnEntry = {
+        sourceCanvasId: currentSnapshot.canvas.id,
+        sourceNodeId,
+        sourceLabel,
+        sourceViewport: { ...currentSnapshot.canvas.viewport },
+      };
+      onPushLinkReturn(entry);
+
+      if (targetCanvasId === currentSnapshot.canvas.id) {
+        const seq = ++locateSeqRef.current;
+        setLocateRequest({
+          kind: 'node',
+          id: targetNodeId,
+          seq,
+        });
+        return;
+      }
+
+      void safeTransition(() => {
+        onRecordReturnNode(currentSnapshot.canvas.id, sourceNodeId);
+        navigate(
+          `/workspace/${encodeURIComponent(workspace.id)}/canvas/${encodeURIComponent(targetCanvasId)}?node=${encodeURIComponent(targetNodeId)}`,
+        );
+      });
+    },
+    [navigate, onPushLinkReturn, onRecordReturnNode, safeTransition, workspace.id],
+  );
+
+  const handleReturnFromLink = useCallback(() => {
+    if (!returnEntry) return;
+    if (returnEntry.sourceCanvasId === snapshotRef.current.canvas.id) {
+      const seq = ++locateSeqRef.current;
+      setLocateRequest({
+        kind: 'node',
+        id: returnEntry.sourceNodeId,
+        seq,
+        viewport: returnEntry.sourceViewport,
+      });
+      onPopLinkReturn();
+      return;
+    }
+
+    onPopLinkReturn();
+    void safeTransition(() => {
+      navigate(
+        `/workspace/${encodeURIComponent(workspace.id)}/canvas/${encodeURIComponent(returnEntry.sourceCanvasId)}?node=${encodeURIComponent(returnEntry.sourceNodeId)}`,
+      );
+    });
+  }, [navigate, onPopLinkReturn, returnEntry, safeTransition, workspace.id]);
 
   const handleSelectTreeCanvas = useCallback(
     (targetCanvasId: string) => {
@@ -650,6 +742,8 @@ function WorkspaceCanvasSession({
             }}
             onViewport={viewport}
             onNavigate={handleBoardNavigate}
+            onNavigateCardLink={handleNavigateCardLink}
+            linkTargetIndex={linkTargetIndex}
             onInsert={handleBoardInsert}
             onSelect={handleBoardSelect}
             subcanvasNames={Object.fromEntries(canvases.map((canvas) => [canvas.id, canvas.name]))}
@@ -689,6 +783,20 @@ function WorkspaceCanvasSession({
           </button>
 
           <span className="nx-ws-divider" aria-hidden="true" />
+
+          {returnEntry && (
+            <button
+              type="button"
+              className="nx-link-return-btn"
+              data-testid="link-return-btn"
+              aria-label={`Voltar para ${returnEntry.sourceLabel}`}
+              title={`Voltar para ${returnEntry.sourceLabel}`}
+              onClick={handleReturnFromLink}
+            >
+              <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span className="nx-link-return-label">Voltar para {returnEntry.sourceLabel}</span>
+            </button>
+          )}
 
           {isDemo && (
             <button
@@ -1233,6 +1341,8 @@ function WorkspaceRoute() {
   const [navTab, setNavTab] = useState<'canvases' | 'elements'>('canvases');
 
   const returnNodeByCanvasRef = useRef<Map<string, string>>(new Map());
+  const [linkReturnStack, setLinkReturnStack] = useState<LinkReturnEntry[]>([]);
+  const [pendingRestoreViewport, setPendingRestoreViewport] = useState<Viewport | null>(null);
   const activeFlushRef = useRef<(() => Promise<void>) | null>(null);
   const loadSeqRef = useRef(0);
   const navigationBlocker = useBlocker(({ currentLocation, nextLocation }) =>
@@ -1318,6 +1428,13 @@ function WorkspaceRoute() {
           return;
         }
 
+        const otherCanvases = canvases.filter((item) => item.id !== snapshot.canvas.id);
+        const otherSnapshots = (
+          await Promise.all(otherCanvases.map((item) => repository.getCanvas(item.id).catch(() => undefined)))
+        ).filter((item): item is CanvasSnapshot => Boolean(item));
+
+        if (cancelled || seq !== loadSeqRef.current) return;
+
         rememberCanvas(workspace.id, snapshot.canvas.id);
         setLoadState({
           kind: 'ready',
@@ -1325,6 +1442,7 @@ function WorkspaceRoute() {
             workspace,
             canvases,
             snapshot,
+            projectSnapshots: [snapshot, ...otherSnapshots],
           },
         });
       } catch (error: unknown) {
@@ -1350,6 +1468,23 @@ function WorkspaceRoute() {
 
   const handleConsumeReturnNode = useCallback((sourceCanvasId: string) => {
     returnNodeByCanvasRef.current.delete(sourceCanvasId);
+  }, []);
+
+  const handlePushLinkReturn = useCallback((entry: LinkReturnEntry) => {
+    setLinkReturnStack((prev) => [...prev, entry]);
+  }, []);
+
+  const handlePopLinkReturn = useCallback(() => {
+    setLinkReturnStack((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1]!;
+      setPendingRestoreViewport(last.sourceViewport);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  const handleConsumeRestoreViewport = useCallback(() => {
+    setPendingRestoreViewport(null);
   }, []);
 
   const handleCanvasesUpdated = useCallback((nextCanvases: CanvasRecord[]) => {
@@ -1378,12 +1513,18 @@ function WorkspaceRoute() {
         throw new Error('Não foi possível recarregar o canvas após a alteração.');
       }
 
+      const otherCanvases = canvases.filter((item) => item.id !== snapshot.canvas.id);
+      const otherSnapshots = (
+        await Promise.all(otherCanvases.map((item) => repository.getCanvas(item.id).catch(() => undefined)))
+      ).filter((item): item is CanvasSnapshot => Boolean(item));
+
       setLoadState({
         kind: 'ready',
         data: {
           workspace,
           canvases,
           snapshot,
+          projectSnapshots: [snapshot, ...otherSnapshots],
         },
       });
       if (options?.remount) {
@@ -1486,10 +1627,16 @@ function WorkspaceRoute() {
           workspace={loadState.data.workspace}
           canvases={loadState.data.canvases}
           initialSnapshot={loadState.data.snapshot}
+          projectSnapshots={loadState.data.projectSnapshots}
           focusNodeId={requestedNodeId}
           focusRevealDescription={requestedRevealDescription}
           focusQuery={requestedSearchQuery}
           returnNodeId={returnNodeByCanvasRef.current.get(loadState.data.snapshot.canvas.id) ?? null}
+          returnEntry={linkReturnStack[linkReturnStack.length - 1] ?? null}
+          pendingRestoreViewport={pendingRestoreViewport}
+          onConsumeRestoreViewport={handleConsumeRestoreViewport}
+          onPushLinkReturn={handlePushLinkReturn}
+          onPopLinkReturn={handlePopLinkReturn}
           navOpen={navOpen}
           navPinned={navPinned}
           navTab={navTab}

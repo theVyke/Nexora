@@ -99,7 +99,7 @@ const richTextSchema: z.ZodType<RichText> = z.lazy(() =>
   }),
 )
 
-const RICH_TEXT_BLOCK_NODES = new Set(['doc', 'blockquote', 'bulletList', 'orderedList', 'listItem'])
+const RICH_TEXT_BLOCK_NODES = new Set(['doc', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem'])
 
 export function richTextDocument(value = ''): RichText {
   return {
@@ -111,6 +111,10 @@ export function richTextDocument(value = ''): RichText {
 function collectRichTextPlainText(node: RichText | undefined): string {
   if (!node) return ''
   if (typeof node.text === 'string') return node.text
+  if (node.type === 'mention') {
+    const label = typeof node.attrs?.label === 'string' ? node.attrs.label.trim() : ''
+    return label
+  }
   if (node.type === 'hardBreak') return ' '
   if (!Array.isArray(node.content) || node.content.length === 0) return ''
 
@@ -165,6 +169,24 @@ export const nodeStyleDefaultsMapSchema = z.object({
 }).strict()
 export type NodeStyleDefaultsMap = z.infer<typeof nodeStyleDefaultsMapSchema>
 
+export const linkTargetKindSchema = z.enum(['node', 'group'])
+export type LinkTargetKind = z.infer<typeof linkTargetKindSchema>
+
+export const linkOriginSchema = z.enum(['explicit', 'edge', 'mention'])
+export type LinkOrigin = z.infer<typeof linkOriginSchema>
+
+export const cardLinkSchema = z.object({
+  id,
+  targetKind: linkTargetKindSchema,
+  targetId: id,
+  targetCanvasId: id,
+  label: z.string().optional(),
+  origins: z.array(linkOriginSchema).min(1),
+  sourceEdgeId: id.optional(),
+  createdAt: time,
+}).strict()
+export type CardLink = z.infer<typeof cardLinkSchema>
+
 export const nodeBaseSchema = z.object({
   id,
   canvasId: id,
@@ -174,12 +196,20 @@ export const nodeBaseSchema = z.object({
   height: z.number().finite().positive(),
   zIndex: z.number().int(),
   style: nodeStyleSchema.optional(),
+  cardLinks: z.array(cardLinkSchema).optional(),
   schemaVersion: version,
   createdAt: time,
   updatedAt: time,
 })
 
-const targetSchema = z.object({ title: text, targetCanvasId: id, description: z.string().optional(), typography: cardTypographySchema.optional() })
+const targetSchema = z.object({
+  title: text,
+  targetCanvasId: id,
+  targetKind: linkTargetKindSchema.optional(),
+  targetId: id.optional(),
+  description: z.string().optional(),
+  typography: cardTypographySchema.optional(),
+})
 
 export const shapeKindSchema = z.enum(['rectangle', 'circle', 'triangle'])
 

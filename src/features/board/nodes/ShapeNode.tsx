@@ -10,6 +10,7 @@ import { isRichTextEmpty, RichTextView } from '../richText'
 import type { ShapeNodeData } from '../types'
 import { richTextToJsonContent } from '../types'
 import { ContextualBar } from './ContextualBar'
+import { CardLinksSection } from './CardLinksSection'
 import { NodeHandles } from './NodeHandles'
 import { ResizeHandles } from './ResizeHandles'
 
@@ -119,6 +120,7 @@ export function ShapeNode({ data, selected }: NodeProps<Node<ShapeNodeData, 'sha
             shapeMode
             titleStyle={titleStyle}
             bodyStyle={bodyStyle}
+            linkTargetOptions={callbacks.getMentionTargetOptions?.(record.id)}
             onConfirm={(nextTitle, nextContent, nextAlignment, nextMarks, typography) =>
               callbacks.onConfirmEdit(record.id, nextTitle, nextContent, nextAlignment, nextMarks, typography)
             }
@@ -141,11 +143,25 @@ export function ShapeNode({ data, selected }: NodeProps<Node<ShapeNodeData, 'sha
           )}
           {!isRichTextEmpty(content) && (
             <div className="nexora-shape-body" style={{ ...bodyStyle, ...cardTextStyle(record.data.typography, 'body') }} data-testid="shape-content-body">
-              <RichTextView document={content} />
+              <RichTextView
+                document={content}
+                onToggleTask={
+                  callbacks.onToggleTaskItem
+                    ? (taskIndex, nextChecked) => callbacks.onToggleTaskItem?.(record.id, taskIndex, nextChecked)
+                    : undefined
+                }
+                resolveMention={callbacks.resolveMentionTarget}
+                onOpenMention={
+                  callbacks.onNavigateCardLink
+                    ? (targetCanvasId, targetId) => callbacks.onNavigateCardLink?.(record.id, targetCanvasId, targetId)
+                    : undefined
+                }
+              />
             </div>
           )}
         </div>
       ) : null}
+      <CardLinksSection record={record} callbacks={callbacks} />
     </div>
   )
 }

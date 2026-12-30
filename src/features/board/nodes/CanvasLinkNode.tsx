@@ -1,8 +1,10 @@
 import { cardTextStyle } from '../../tools/cardTextStyle'
 import type { Node, NodeProps } from '@xyflow/react'
-import { ArrowUpRight, Layers, Link2 } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, Layers, Link2 } from 'lucide-react'
+import { isStableReferenceCard } from '../../../core/domain/cardLinks'
 import { getCardVisualStyle } from '../nodeStyle'
 import type { ReferenceNodeData, SubcanvasNodeData } from '../types'
+import { CardLinksSection } from './CardLinksSection'
 import { ContextualBar } from './ContextualBar'
 import { NodeHandles } from './NodeHandles'
 import { ResizeHandles } from './ResizeHandles'
@@ -70,6 +72,7 @@ export function SubcanvasNode({ data, selected }: NodeProps<Node<SubcanvasNodeDa
           <ArrowUpRight size={16} strokeWidth={1.5} />
         </button>
       </div>
+      <CardLinksSection record={record} callbacks={callbacks} />
     </article>
   )
 }
@@ -88,8 +91,18 @@ export function ReferenceNode({ data, selected }: NodeProps<Node<ReferenceNodeDa
   const { cardStyle, titleStyle, fillOpacityPercent, borderOpacityPercent, isBorderPreview } =
     getCardVisualStyle(record, Boolean(selected), previewBorderColor)
 
+  const resolvedTarget = callbacks.resolveReferenceTarget?.(record)
+  const isStableLink = resolvedTarget ? resolvedTarget.isStableTarget : isStableReferenceCard(record)
+  const isAvailable = resolvedTarget ? resolvedTarget.available : true
+  const displayName = resolvedTarget ? resolvedTarget.displayName : record.data.title
+
   const openTarget = (event: React.MouseEvent) => {
     event.stopPropagation()
+    if (!isAvailable) return
+    if (isStableLink && resolvedTarget && callbacks.onNavigateCardLink) {
+      callbacks.onNavigateCardLink(record.id, resolvedTarget.targetCanvasId, resolvedTarget.targetId)
+      return
+    }
     callbacks.onNavigateTarget(record.data.targetCanvasId, record.id)
   }
 
@@ -103,6 +116,8 @@ export function ReferenceNode({ data, selected }: NodeProps<Node<ReferenceNodeDa
       data-fill-opacity={String(fillOpacityPercent)}
       data-border-opacity={String(borderOpacityPercent)}
       data-connect-target={isConnectTarget ? 'true' : 'false'}
+      data-stable-link={isStableLink ? 'true' : 'false'}
+      data-unavailable={isAvailable ? 'false' : 'true'}
       data-testid={`node-${record.id}`}
       onDoubleClick={openTarget}
     >
@@ -110,30 +125,61 @@ export function ReferenceNode({ data, selected }: NodeProps<Node<ReferenceNodeDa
       {showControls && <ResizeHandles nodeId={record.id} callbacks={callbacks} />}
       {showControls && <ContextualBar record={record} callbacks={callbacks} />}
 
-      <div className="nexora-reference-top">
-        <div className="nexora-subcanvas-meta">
-          <span className="nexora-card-kind">
-            <Link2 size={12} strokeWidth={1.5} aria-hidden="true" />
-            Referência
-          </span>
-          <h3 className="nexora-reference-title" style={{ ...titleStyle, ...cardTextStyle(record.data.typography, 'title') }}>
-            {record.data.title}
-          </h3>
+      {isStableLink ? (
+        <div className="nexora-reference-top">
+          <div className="nexora-reference-stable-main">
+            {isAvailable ? (
+              <Link2 size={16} strokeWidth={1.75} className="nexora-reference-stable-icon" aria-hidden="true" />
+            ) : (
+              <AlertCircle size={16} strokeWidth={1.75} className="nexora-reference-stable-icon" aria-hidden="true" />
+            )}
+            <h3
+              className="nexora-reference-title"
+              style={{ ...titleStyle, ...cardTextStyle(record.data.typography, 'title') }}
+            >
+              {displayName}
+            </h3>
+          </div>
+          <button
+            type="button"
+            className="nexora-open-badge nodrag nopan"
+            disabled={!isAvailable}
+            aria-label={isAvailable ? `Abrir vínculo ${displayName}` : 'Destino indisponível'}
+            title={isAvailable ? `Abrir ${displayName}` : 'Destino indisponível'}
+            onClick={openTarget}
+          >
+            <ArrowUpRight size={16} strokeWidth={1.5} />
+          </button>
         </div>
-        <button
-          type="button"
-          className="nexora-open-badge nodrag nopan"
-          aria-label={`Abrir referência ${record.data.title}`}
-          title={`Abrir ${record.data.title}`}
-          onClick={openTarget}
-        >
-          <ArrowUpRight size={16} strokeWidth={1.5} />
-        </button>
-      </div>
+      ) : (
+        <>
+          <div className="nexora-reference-top">
+            <div className="nexora-subcanvas-meta">
+              <span className="nexora-card-kind">
+                <Link2 size={12} strokeWidth={1.5} aria-hidden="true" />
+                Referência
+              </span>
+              <h3 className="nexora-reference-title" style={{ ...titleStyle, ...cardTextStyle(record.data.typography, 'title') }}>
+                {record.data.title}
+              </h3>
+            </div>
+            <button
+              type="button"
+              className="nexora-open-badge nodrag nopan"
+              aria-label={`Abrir referência ${record.data.title}`}
+              title={`Abrir ${record.data.title}`}
+              onClick={openTarget}
+            >
+              <ArrowUpRight size={16} strokeWidth={1.5} />
+            </button>
+          </div>
 
-      {record.data.description && record.data.description.trim().length > 0 && (
-        <p className="nexora-reference-desc" style={cardTextStyle(record.data.typography, 'body')}>{record.data.description}</p>
+          {record.data.description && record.data.description.trim().length > 0 && (
+            <p className="nexora-reference-desc" style={cardTextStyle(record.data.typography, 'body')}>{record.data.description}</p>
+          )}
+        </>
       )}
+      <CardLinksSection record={record} callbacks={callbacks} />
     </article>
   )
 }

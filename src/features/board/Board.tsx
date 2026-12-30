@@ -29,12 +29,30 @@ import {
   type NodeRecord,
   type NodeStyle,
   type Position,
+  type ReferenceCard,
   type ShapeNodeRecord,
   type TextNodeRecord,
+  type LinkTargetKind,
   type TextAlignment,
   type TitleMark,
 } from '../../core/domain/canvas'
-import { ConnectionInspector, type EdgeStyle } from '../relations'
+import {
+  buildProjectLinkTargetIndex,
+  convertEdgeToCardLink,
+  extractMentionTargetsFromRichText,
+  formatCanvasPath,
+  getNodeDisplayName,
+  listNodeLinkTargetOptions,
+  preserveCardLinksOnDeletedEdges,
+  removeCardLinkById,
+  resolveCardLinks,
+  resolveReferenceTarget,
+  syncMentionCardLinks,
+  upsertCardLink,
+  type LinkTargetOption,
+  type ProjectLinkTargetIndex,
+} from '../../core/domain/cardLinks'
+import { CardLinkDialog, ConnectionInspector, type EdgeStyle } from '../relations'
 import { Toolbar, type Tool } from '../tools/Toolbar'
 import { reconnectEndpoint } from './edges/reconnect'
 import { translateRoutes } from './edges/routeTranslation'
@@ -137,7 +155,12 @@ import {
   type ResizeLimits,
   type ResizePreview,
 } from './resize'
-import { extractPlainText, isRichTextEmpty } from './richText'
+import {
+  extractPlainText,
+  isRichTextEmpty,
+  toggleTaskItemAtIndex,
+  type ResolvedMentionTarget,
+} from './richText'
 import {
   areImageCropsEqual,
   chooseHandlesBetween,
@@ -226,12 +249,14 @@ function BoardCanvas({
   onBackup,
   onViewport,
   onNavigate,
+  onNavigateCardLink,
   onInsert,
   onSelect,
   subcanvasNames,
   onDeleteSubcanvas,
   projectDefaultStyles,
   onSaveProjectDefaultStyle,
+  linkTargetIndex,
 }: BoardProps) {
   const reactFlow = useReactFlow<BoardNode, BoardEdgeType>()
   const updateNodeInternals = useUpdateNodeInternals()
@@ -361,6 +386,142 @@ function BoardCanvas({
   const [connectState, setConnectState] = useState<ConnectState | null>(null)
   connectPreviewActiveRef.current = tool === 'connect' && connectState !== null
   const [insertMenu, setInsertMenu] = useState<{ screen: Position; flow: Position } | null>(null)
+  const [pendingCardLinkPoint, setPendingCardLinkPoint] = useState<Position | null>(null)
+
+  const effectiveLinkIndex = useMemo<ProjectLinkTargetIndex>(() => {
+    if (linkTargetIndex) {
+      return linkTargetIndex
+    }
+    return buildProjectLinkTargetIndex([snapshot.canvas], [snapshot])
+  }, [linkTargetIndex, snapshot])
+
+  const allLinkTargetOptions = useMemo(
+    () => listNodeLinkTargetOptions(effectiveLinkIndex),
+    [effectiveLinkIndex],
+  )
+
+  const resolveNodeLinksCallback = useCallback(
+    (node: NodeRecord) => resolveCardLinks(node.cardLinks, effectiveLinkIndex),
+    [effectiveLinkIndex],
+  )
+
+  const resolveReferenceTargetCallback = useCallback(
+    (node: ReferenceCard) => resolveReferenceTarget(node, effectiveLinkIndex),
+    [effectiveLinkIndex],
+  )
+
+  const getMentionTargetOptionsCallback = useCallback(
+    (excludeNodeId: string) =>
+      allLinkTargetOptions.filter((option) => option.targetId !== excludeNodeId),
+    [allLinkTargetOptions],
+  )
+
+  const resolveMentionTargetCallback = useCallback(
+    (
+      targetKind: LinkTargetKind,
+      targetId: string,
+      targetCanvasId: string,
+      fallbackLabel?: string,
+    ): ResolvedMentionTarget => {
+      if (targetKind === 'node') {
+        const targetNode = effectiveLinkIndex.nodesById.get(targetId)
+        if (targetNode) {
+          return {
+            targetKind,
+            targetId,
+            targetCanvasId: targetNode.canvasId,
+            displayName: getNodeDisplayName(targetNode),
+            path: formatCanvasPath(targetNode.canvasId, effectiveLinkIndex.canvasesById),
+            available: true,
+          }
+        }
+      } else if (targetKind === 'group') {
+        const targetGroup = effectiveLinkIndex.groupsById.get(targetId)
+        if (targetGroup) {
+          return {
+            targetKind,
+            targetId,
+            targetCanvasId: targetGroup.canvasId,
+            displayName: targetGroup.name,
+            path: formatCanvasPath(targetGroup.canvasId, effectiveLinkIndex.canvasesById),
+            available: true,
+          }
+        }
+      }
+      return {
+        targetKind,
+        targetId,
+        targetCanvasId,
+        displayName: fallbackLabel?.trim() || 'Destino indisponível',
+        path: formatCanvasPath(targetCanvasId, effectiveLinkIndex.canvasesById),
+        available: false,
+      }
+    },
+    [effectiveLinkIndex],
+  )
+
+  const handleToggleTaskItem = useCallback(
+    (nodeId: string, taskIndex: number, nextChecked: boolean) => {
+      const current = snapshotRef.current
+      const existing = current.nodes.find((node) => node.id === nodeId)
+      if (!existing) return
+      const now = Date.now()
+      let changed = false
+
+      const nextNodes = current.nodes.map((node) => {
+        if (node.id !== nodeId) return node
+        if (node.type === 'text') {
+          const nextContent = toggleTaskItemAtIndex(node.data.content, taskIndex, nextChecked)
+          if (nextContent === node.data.content) return node
+          changed = true
+          return { ...node, updatedAt: now, data: { ...node.data, content: nextContent } }
+        }
+        if (node.type === 'shape' && node.data.content) {
+          const nextContent = toggleTaskItemAtIndex(node.data.content, taskIndex, nextChecked)
+          if (nextContent === node.data.content) return node
+          changed = true
+          return { ...node, updatedAt: now, data: { ...node.data, content: nextContent } }
+        }
+        if (node.type === 'image' && node.data.caption) {
+          const nextCaption = toggleTaskItemAtIndex(node.data.caption, taskIndex, nextChecked)
+          if (nextCaption === node.data.caption) return node
+          changed = true
+          return { ...node, updatedAt: now, data: { ...node.data, caption: nextCaption } }
+        }
+        return node
+      })
+
+      if (!changed) return
+      onCommit({
+        ...current,
+        nodes: nextNodes,
+      })
+    },
+    [onCommit],
+  )
+
+  const handleOpenCardLinkNavigation = useCallback(
+    (sourceNodeId: string, targetCanvasId: string, targetNodeId: string) => {
+      if (onNavigateCardLink) {
+        onNavigateCardLink(sourceNodeId, targetCanvasId, targetNodeId)
+        return
+      }
+      if (targetCanvasId === snapshotRef.current.canvas.id) {
+        const targetNode = snapshotRef.current.nodes.find((node) => node.id === targetNodeId)
+        if (!targetNode) return
+        selectSingleNode(targetNode.id)
+        const currentZoom = reactFlow.getViewport().zoom || 1
+        void reactFlow.setCenter(
+          targetNode.position.x + targetNode.width / 2,
+          targetNode.position.y + targetNode.height / 2,
+          { zoom: currentZoom, duration: prefersReducedMotion() ? 0 : 220 },
+        )
+        return
+      }
+      navigateToCanvas(targetCanvasId, sourceNodeId)
+    },
+    [onNavigateCardLink, reactFlow],
+  )
   const [shapeAnchor, setShapeAnchor] = useState<{ screen: Position; flow: Position } | null>(null)
   const [pendingDeleteNodeId, setPendingDeleteNodeId] = useState<string | null>(null)
   const [pendingDeleteSubcanvasId, setPendingDeleteSubcanvasId] = useState<string | null>(null)
@@ -879,6 +1040,7 @@ function BoardCanvas({
   const handleConfirmEdit = useCallback(
     (nodeId: string, nextTitle: string, nextContent: JSONContent, titleAlignment?: TextAlignment, titleMarks?: TitleMark[], typography?: import('../../core/domain/noteFonts').CardTypography) => {
       const richContent = jsonContentToRichText(nextContent)
+      const mentionedTargets = extractMentionTargetsFromRichText(richContent)
       const trimmedTitle = nextTitle.trim()
       const emptyBody = isRichTextEmpty(richContent)
 
@@ -904,10 +1066,23 @@ function BoardCanvas({
         const now = Date.now()
         onCommit({
           ...snapshot,
-          nodes: snapshot.nodes.map((node) => node.id === nodeId && node.type === 'image'
-            ? { ...node, updatedAt: now, data: { ...node.data, title: trimmedTitle, titleMarks, typography, description,
-                caption: emptyBody || preservesLegacyDescription ? undefined : richContent, detailsVisible: true } }
-            : node),
+          nodes: snapshot.nodes.map((node) => {
+            if (node.id !== nodeId || node.type !== 'image') return node
+            const updated: NodeRecord = {
+              ...node,
+              updatedAt: now,
+              data: {
+                ...node.data,
+                title: trimmedTitle,
+                titleMarks,
+                typography,
+                description,
+                caption: emptyBody || preservesLegacyDescription ? undefined : richContent,
+                detailsVisible: true,
+              },
+            }
+            return syncMentionCardLinks(updated, mentionedTargets, now)
+          }),
         })
         selectSingleNode(nodeId)
         window.requestAnimationFrame(() => updateNodeInternals(nodeId))
@@ -920,22 +1095,22 @@ function BoardCanvas({
         const now = Date.now()
         onCommit({
           ...snapshot,
-          nodes: snapshot.nodes.map((node) =>
-            node.id === nodeId && node.type === 'shape'
-              ? {
-                  ...node,
-                  updatedAt: now,
-                  data: {
-                    ...node.data,
-                    contentTitle: trimmedTitle,
-                    content: richContent,
-                    titleAlignment,
-                    titleMarks,
-                    typography,
-                  },
-                }
-              : node,
-          ),
+          nodes: snapshot.nodes.map((node) => {
+            if (node.id !== nodeId || node.type !== 'shape') return node
+            const updated: NodeRecord = {
+              ...node,
+              updatedAt: now,
+              data: {
+                ...node.data,
+                contentTitle: trimmedTitle,
+                content: richContent,
+                titleAlignment,
+                titleMarks,
+                typography,
+              },
+            }
+            return syncMentionCardLinks(updated, mentionedTargets, now)
+          }),
         })
         selectSingleNode(nodeId)
         window.requestAnimationFrame(() => updateNodeInternals(nodeId))
@@ -955,21 +1130,25 @@ function BoardCanvas({
           nextState === 'absent'
             ? TITLE_ONLY_DEFAULT_HEIGHT
             : Math.max(draftNode.height, EXPANDED_NOTE_DEFAULT_HEIGHT)
-        const committed: TextNodeRecord = withTextDescriptionState(
-          {
-            ...draftNode,
-            height: nextHeight,
-            updatedAt: now,
-            data: {
-              ...draftNode.data,
-              title: trimmedTitle || 'Nota sem título',
-              titleAlignment,
-              titleMarks,
-              typography,
-              content: richContent,
+        const committed: NodeRecord = syncMentionCardLinks(
+          withTextDescriptionState(
+            {
+              ...draftNode,
+              height: nextHeight,
+              updatedAt: now,
+              data: {
+                ...draftNode.data,
+                title: trimmedTitle || 'Nota sem título',
+                titleAlignment,
+                titleMarks,
+                typography,
+                content: richContent,
+              },
             },
-          },
-          nextState,
+            nextState,
+          ),
+          mentionedTargets,
+          now,
         )
         onCommit({
           ...snapshot,
@@ -991,7 +1170,7 @@ function BoardCanvas({
           return node
         }
         if (existingState === undefined) {
-          return {
+          const updated: NodeRecord = {
             ...node,
             updatedAt: now,
             data: {
@@ -1003,27 +1182,32 @@ function BoardCanvas({
               content: richContent,
             },
           }
+          return syncMentionCardLinks(updated, mentionedTargets, now)
         }
         const nextState: TextDescriptionState = emptyBody ? 'absent' : 'open'
         const nextHeight =
           nextState === 'open'
             ? Math.max(node.height, EXPANDED_NOTE_DEFAULT_HEIGHT)
             : TITLE_ONLY_DEFAULT_HEIGHT
-        return withTextDescriptionState(
-          {
-            ...node,
-            height: nextHeight,
-            updatedAt: now,
-            data: {
-              ...node.data,
-              title: trimmedTitle || 'Nota sem título',
-              titleAlignment,
-              titleMarks,
-              typography,
-              content: richContent,
+        return syncMentionCardLinks(
+          withTextDescriptionState(
+            {
+              ...node,
+              height: nextHeight,
+              updatedAt: now,
+              data: {
+                ...node.data,
+                title: trimmedTitle || 'Nota sem título',
+                titleAlignment,
+                titleMarks,
+                typography,
+                content: richContent,
+              },
             },
-          },
-          nextState,
+            nextState,
+          ),
+          mentionedTargets,
+          now,
         )
       })
       onCommit({
@@ -2569,6 +2753,12 @@ function BoardCanvas({
       onCloseProperties: handleCloseProperties,
       onUpdateImage: handleUpdateImage,
       onNavigateTarget: (targetCanvasId, nodeId) => navigateToCanvas(targetCanvasId, nodeId),
+      onNavigateCardLink: handleOpenCardLinkNavigation,
+      resolveNodeLinks: resolveNodeLinksCallback,
+      resolveReferenceTarget: resolveReferenceTargetCallback,
+      getMentionTargetOptions: getMentionTargetOptionsCallback,
+      resolveMentionTarget: resolveMentionTargetCallback,
+      onToggleTaskItem: handleToggleTaskItem,
       onRequestRemoveReference: handleDeleteNode,
       onDuplicateNode: handleDuplicateNode,
       onDeleteNode: handleDeleteNode,
@@ -2609,6 +2799,12 @@ function BoardCanvas({
       handleCloseProperties,
       handleUpdateImage,
       navigateToCanvas,
+      handleOpenCardLinkNavigation,
+      resolveNodeLinksCallback,
+      resolveReferenceTargetCallback,
+      getMentionTargetOptionsCallback,
+      resolveMentionTargetCallback,
+      handleToggleTaskItem,
       handleDuplicateNode,
       handleDeleteNode,
       handleStartConnectFromNode,
@@ -2751,9 +2947,13 @@ function BoardCanvas({
 
     zoomSeqRef.current += 1
     targetZoomRef.current = null
-    const currentZoom = reactFlow.getViewport().zoom || 1
     const duration = prefersReducedMotion() ? 0 : 220
-    void reactFlow.setCenter(centerX, centerY, { zoom: currentZoom, duration })
+    if (locateRequest.viewport) {
+      void reactFlow.setViewport(locateRequest.viewport, { duration })
+    } else {
+      const currentZoom = reactFlow.getViewport().zoom || 1
+      void reactFlow.setCenter(centerX, centerY, { zoom: currentZoom, duration })
+    }
 
     const frameId = window.requestAnimationFrame(() => {
       const boardEl = boardRef.current
@@ -3705,14 +3905,126 @@ function BoardCanvas({
     [onCommit],
   )
 
+  const handleAddCardLink = useCallback(
+    (sourceNodeId: string, target: LinkTargetOption) => {
+      const current = snapshotRef.current
+      const sourceNode = current.nodes.find((node) => node.id === sourceNodeId)
+      if (!sourceNode || target.targetId === sourceNodeId) return
+      const now = Date.now()
+      const nextLinks = upsertCardLink(sourceNode.cardLinks, {
+        targetKind: target.targetKind,
+        targetId: target.targetId,
+        targetCanvasId: target.targetCanvasId,
+        label: target.name,
+        origin: 'explicit',
+        createdAt: now,
+      })
+      onCommit({
+        ...current,
+        nodes: current.nodes.map((node) =>
+          node.id === sourceNodeId
+            ? { ...node, cardLinks: nextLinks, updatedAt: now }
+            : node,
+        ),
+      })
+      showNotice(`Vínculo adicionado para "${target.name}".`)
+    },
+    [onCommit, showNotice],
+  )
+
+  const handleRemoveCardLink = useCallback(
+    (sourceNodeId: string, linkId: string) => {
+      const current = snapshotRef.current
+      const sourceNode = current.nodes.find((node) => node.id === sourceNodeId)
+      if (!sourceNode || !sourceNode.cardLinks) return
+      const now = Date.now()
+      const nextLinks = removeCardLinkById(sourceNode.cardLinks, linkId)
+      onCommit({
+        ...current,
+        nodes: current.nodes.map((node) => {
+          if (node.id !== sourceNodeId) return node
+          const updated: NodeRecord = { ...node, updatedAt: now }
+          if (nextLinks.length > 0) {
+            updated.cardLinks = nextLinks
+          } else {
+            delete updated.cardLinks
+          }
+          return updated
+        }),
+      })
+      showNotice('Vínculo removido.')
+    },
+    [onCommit, showNotice],
+  )
+
+  const handleConvertEdgeToLink = useCallback(
+    (edge: EdgeRecord, direction: 'source-to-target' | 'target-to-source') => {
+      const current = snapshotRef.current
+      const fromId = direction === 'source-to-target' ? edge.source : edge.target
+      const toId = direction === 'source-to-target' ? edge.target : edge.source
+      const targetNode = current.nodes.find((node) => node.id === toId)
+      if (!targetNode) return
+      const nextNodes = convertEdgeToCardLink(current.nodes, fromId, toId, edge)
+      onCommit({
+        ...current,
+        nodes: nextNodes,
+      })
+      showNotice(`Vínculo criado para "${getNodeDisplayName(targetNode)}".`)
+    },
+    [onCommit, showNotice],
+  )
+
+  const handleConfirmCreateCardLink = useCallback(
+    (target: LinkTargetOption) => {
+      if (!pendingCardLinkPoint) return
+      const current = snapshotRef.current
+      const now = Date.now()
+      const maxZ = current.nodes.reduce((acc, node) => Math.max(acc, node.zIndex), 0)
+      const newNode: ReferenceCard = {
+        id: crypto.randomUUID(),
+        canvasId: current.canvas.id,
+        type: 'reference',
+        position: {
+          x: Math.round(pendingCardLinkPoint.x),
+          y: Math.round(pendingCardLinkPoint.y),
+        },
+        width: 220,
+        height: 56,
+        zIndex: maxZ + 1,
+        schemaVersion: 1,
+        createdAt: now,
+        updatedAt: now,
+        data: {
+          title: target.name,
+          targetCanvasId: target.targetCanvasId,
+          targetKind: target.targetKind,
+          targetId: target.targetId,
+        },
+      }
+      onCommit({
+        ...current,
+        nodes: [...current.nodes, newNode],
+      })
+      setPendingCardLinkPoint(null)
+      selectSingleNode(newNode.id)
+      showNotice(`Cartão de vínculo criado para "${target.name}".`)
+    },
+    [pendingCardLinkPoint, onCommit, selectSingleNode, showNotice],
+  )
+
   const handleDeleteEdge = useCallback(
     (edgeId: string) => {
       const current = snapshotRef.current
       setEdgeWidthPreview((prev) => (prev?.edgeId === edgeId ? null : prev))
       setEdgeOpacityPreview((prev) => (prev?.edgeId === edgeId ? null : prev))
       setEdgeColorPreview((prev) => (prev?.edgeId === edgeId ? null : prev))
+      const preservedNodes = preserveCardLinksOnDeletedEdges(
+        current.nodes,
+        new Set([edgeId]),
+      )
       onCommit({
         ...current,
+        nodes: preservedNodes,
         edges: current.edges.filter((edge) => edge.id !== edgeId),
       })
       selectSingleEdge(null)
@@ -3751,6 +4063,8 @@ function BoardCanvas({
         handleCreateShape(action.slice(6) as ShapeKind, buildDefaultFlowRect(targetFlow, action.slice(6) as ShapeKind))
       } else if (action === 'subcanvas' || action === 'reference') {
         onInsert(action, { x: Math.round(targetFlow.x), y: Math.round(targetFlow.y) })
+      } else if (action === 'card-link') {
+        setPendingCardLinkPoint({ x: Math.round(targetFlow.x), y: Math.round(targetFlow.y) })
       }
     },
     [insertMenu, getViewportCenterFlow, openDraftNoteAt, openImagePicker, handleCreateShape, onInsert],
@@ -4735,6 +5049,21 @@ function BoardCanvas({
             onResetRoute={() => selectedEdge.path === 'bezier'
               ? handleBezierChange(selectedEdge.id, undefined)
               : handleRoute(selectedEdge.id, undefined)}
+            onConvertToLink={(direction) => handleConvertEdgeToLink(selectedEdge, direction)}
+            hasLinkForward={Boolean(
+              snapshot.nodes
+                .find((node) => node.id === selectedEdge.source)
+                ?.cardLinks?.some(
+                  (link) => link.targetKind === 'node' && link.targetId === selectedEdge.target,
+                ),
+            )}
+            hasLinkReverse={Boolean(
+              snapshot.nodes
+                .find((node) => node.id === selectedEdge.target)
+                ?.cardLinks?.some(
+                  (link) => link.targetKind === 'node' && link.targetId === selectedEdge.source,
+                ),
+            )}
             onDelete={() => handleDeleteEdge(selectedEdge.id)}
             onClose={() => {
               setEdgeWidthPreview(null)
@@ -4790,6 +5119,19 @@ function BoardCanvas({
             onStylePreviewChange={(patch) => {
               setNodeStylePreview(patch ? { nodeId: selectedPropertyNode.id, patch } : null)
             }}
+            cardLinks={resolveNodeLinksCallback(selectedPropertyNode)}
+            linkTargetOptions={allLinkTargetOptions.filter(
+              (option) => option.targetId !== selectedPropertyNode.id,
+            )}
+            onAddCardLink={(target) => handleAddCardLink(selectedPropertyNode.id, target)}
+            onRemoveCardLink={(linkId) => handleRemoveCardLink(selectedPropertyNode.id, linkId)}
+            onOpenCardLink={(link) =>
+              handleOpenCardLinkNavigation(
+                selectedPropertyNode.id,
+                link.targetCanvasId,
+                link.targetId,
+              )
+            }
             onClose={() => {
               setBorderPreview(null)
               setNodeStylePreview(null)
@@ -4806,6 +5148,17 @@ function BoardCanvas({
           onSelect={handleInsertMenuSelect}
           onClose={() => {
             setInsertMenu(null)
+            boardRef.current?.focus()
+          }}
+        />
+      )}
+
+      {pendingCardLinkPoint && (
+        <CardLinkDialog
+          options={allLinkTargetOptions}
+          onConfirm={handleConfirmCreateCardLink}
+          onClose={() => {
+            setPendingCardLinkPoint(null)
             boardRef.current?.focus()
           }}
         />

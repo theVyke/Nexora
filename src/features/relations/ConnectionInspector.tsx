@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Bold,
   Italic,
+  Link2,
   Minus,
   RotateCcw,
   Strikethrough,
@@ -65,6 +66,9 @@ export type ConnectionInspectorProps = {
   onClose: () => void;
   hasManualRoute?: boolean;
   onResetRoute?: () => void;
+  onConvertToLink?: (direction: 'source-to-target' | 'target-to-source') => void;
+  hasLinkForward?: boolean;
+  hasLinkReverse?: boolean;
 };
 
 const HEX_COLOR_PATTERN = /^#[\da-f]{6}$/i;
@@ -181,6 +185,9 @@ export function ConnectionInspector({
   onClose,
   hasManualRoute = false,
   onResetRoute,
+  onConvertToLink,
+  hasLinkForward = false,
+  hasLinkReverse = false,
 }: ConnectionInspectorProps) {
   const headingId = useId();
   const labelInputId = useId();
@@ -207,6 +214,9 @@ export function ConnectionInspector({
   const [widthDraft, setWidthDraft] = useState<number | null>(null);
   const [opacityDraft, setOpacityDraft] = useState<number | null>(null);
   const [labelSizeDraft, setLabelSizeDraft] = useState<string>(() => String(currentLabelFontSize));
+  const [linkDirection, setLinkDirection] = useState<'source-to-target' | 'target-to-source'>(() =>
+    value.direction === 'reverse' ? 'target-to-source' : 'source-to-target',
+  );
 
   const widthDraftRef = useRef<number | null>(null);
   const opacityDraftRef = useRef<number | null>(null);
@@ -1102,6 +1112,58 @@ export function ConnectionInspector({
           </fieldset>
         );
       })}
+
+      {onConvertToLink && (
+        <>
+          <div className="nx-rel-divider" role="separator" />
+          <section className="nx-rel-field" aria-label="Converter seta em vínculo explícito" data-testid="edge-convert-link-section">
+            <span className="nx-rel-label">Vínculo explícito</span>
+            <p className="nx-rel-hint" style={{ margin: 0, fontSize: '12px', color: 'var(--nx-text-muted, #878783)' }}>
+              A seta é apenas visual. Escolha a direção para criar um vínculo navegável unidirecional.
+            </p>
+            <div className="nx-rel-option-grid" role="radiogroup" aria-label="Direção do vínculo">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={linkDirection === 'source-to-target'}
+                className="nx-rel-option-btn"
+                data-active={linkDirection === 'source-to-target' ? 'true' : 'false'}
+                onClick={() => setLinkDirection('source-to-target')}
+              >
+                {source} → {target}
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={linkDirection === 'target-to-source'}
+                className="nx-rel-option-btn"
+                data-active={linkDirection === 'target-to-source' ? 'true' : 'false'}
+                onClick={() => setLinkDirection('target-to-source')}
+              >
+                {target} → {source}
+              </button>
+            </div>
+            <button
+              type="button"
+              className="nx-rel-btn"
+              data-testid="edge-create-link-btn"
+              onClick={() => onConvertToLink(linkDirection)}
+              disabled={
+                (linkDirection === 'source-to-target' && hasLinkForward) ||
+                (linkDirection === 'target-to-source' && hasLinkReverse)
+              }
+            >
+              <Link2 size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>
+                {(linkDirection === 'source-to-target' && hasLinkForward) ||
+                (linkDirection === 'target-to-source' && hasLinkReverse)
+                  ? 'Vínculo já criado'
+                  : 'Criar vínculo'}
+              </span>
+            </button>
+          </section>
+        </>
+      )}
 
       <div className="nx-rel-divider" role="separator" />
 
