@@ -534,3 +534,301 @@ describe('M04 — Prévia real do contorno', () => {
     },
   )
 })
+
+describe('NX-13 — Prévia, confirmação e cancelamento em cores e opacidade do NodeInspector', () => {
+  it('agrupa vários tons de Fundo em prévia, confirma uma vez no Enter e cancela com Esc sem fechar', () => {
+    const onUpdateStyle = vi.fn()
+    const onStylePreviewChange = vi.fn()
+    const onClose = vi.fn()
+
+    render(
+      <NodeInspector
+        record={makeNoteNode({ style: { backgroundColor: '#20201F' } })}
+        onApplyProperties={noop}
+        onUpdateTitle={noop}
+        onUpdateStyle={onUpdateStyle}
+        onResetStyle={noop}
+        onStylePreviewChange={onStylePreviewChange}
+        onClose={onClose}
+      />,
+      { wrapper: ReactFlowProvider },
+    )
+
+    const picker = screen.getByLabelText('Seletor visual de preenchimento')
+    const hexInput = screen.getByLabelText('Fundo')
+
+    // Gesto 1: múltiplos tons -> Esc cancela sem fechar painel nem comitar
+    fireEvent.focus(picker)
+    fireEvent.change(picker, { target: { value: '#112233' } })
+    fireEvent.change(picker, { target: { value: '#445566' } })
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith({ backgroundColor: '#445566' })
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(picker, { key: 'Escape' })
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith(null)
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(hexInput).toHaveValue('#20201F')
+
+    // Gesto 2: confirmação única via Enter no campo HEX
+    fireEvent.focus(hexInput)
+    fireEvent.change(hexInput, { target: { value: '#212A2E' } })
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+    fireEvent.keyDown(hexInput, { key: 'Enter' })
+    expect(onUpdateStyle).toHaveBeenCalledTimes(1)
+    expect(onUpdateStyle).toHaveBeenLastCalledWith({ backgroundColor: '#212A2E' })
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith(null)
+  })
+
+  it('mantém Cor do título e Cor do corpo em prévia e cancela prévia ao voltar para Automático', () => {
+    const onUpdateStyle = vi.fn()
+    const onStylePreviewChange = vi.fn()
+
+    render(
+      <NodeInspector
+        record={makeNoteNode({ style: { titleColor: '#F59E0B' } })}
+        onApplyProperties={noop}
+        onUpdateTitle={noop}
+        onUpdateStyle={onUpdateStyle}
+        onResetStyle={noop}
+        onStylePreviewChange={onStylePreviewChange}
+        onClose={noop}
+      />,
+      { wrapper: ReactFlowProvider },
+    )
+
+    const titleHex = screen.getByLabelText('Cor do título')
+    fireEvent.focus(titleHex)
+    fireEvent.change(titleHex, { target: { value: '#93C5FD' } })
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith({ titleColor: '#93C5FD' })
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar cor do título para automático' }))
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith(null)
+    expect(onUpdateStyle).toHaveBeenCalledTimes(1)
+    expect(onUpdateStyle).toHaveBeenLastCalledWith({ titleColor: undefined })
+  })
+
+  it('confirma slider de opacidade uma vez por gesto, cancela em pointercancel/Esc e preserva dois gestos separados', () => {
+    const onUpdateStyle = vi.fn()
+    const onStylePreviewChange = vi.fn()
+    const onClose = vi.fn()
+
+    render(
+      <NodeInspector
+        record={makeNoteNode({ style: { fillOpacity: 1 } })}
+        onApplyProperties={noop}
+        onUpdateTitle={noop}
+        onUpdateStyle={onUpdateStyle}
+        onResetStyle={noop}
+        onStylePreviewChange={onStylePreviewChange}
+        onClose={onClose}
+      />,
+      { wrapper: ReactFlowProvider },
+    )
+
+    const slider = screen.getByRole('slider', { name: 'Opacidade do preenchimento' })
+
+    // Arraste cancelado por pointercancel
+    fireEvent.pointerDown(slider)
+    fireEvent.change(slider, { target: { value: '30' } })
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith({ fillOpacity: 0.3 })
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+    fireEvent.pointerCancel(slider)
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith(null)
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+
+    // Arraste cancelado por Escape sem fechar o painel
+    fireEvent.pointerDown(slider)
+    fireEvent.change(slider, { target: { value: '40' } })
+    fireEvent.keyDown(slider, { key: 'Escape' })
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith(null)
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Gesto 1: arraste com vários valores -> 1 commit no pointerup
+    fireEvent.pointerDown(slider)
+    fireEvent.change(slider, { target: { value: '80' } })
+    fireEvent.change(slider, { target: { value: '60' } })
+    fireEvent.change(slider, { target: { value: '50' } })
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+    fireEvent.pointerUp(slider)
+    expect(onUpdateStyle).toHaveBeenCalledTimes(1)
+    expect(onUpdateStyle).toHaveBeenLastCalledWith({ fillOpacity: 0.5 })
+
+    // Gesto 2: teclado repetido até keyup -> 1 commit adicional
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    fireEvent.change(slider, { target: { value: '49' } })
+    fireEvent.keyDown(slider, { key: 'ArrowLeft', repeat: true })
+    fireEvent.change(slider, { target: { value: '48' } })
+    expect(onUpdateStyle).toHaveBeenCalledTimes(1)
+    fireEvent.keyUp(slider, { key: 'ArrowLeft' })
+    expect(onUpdateStyle).toHaveBeenCalledTimes(2)
+    expect(onUpdateStyle).toHaveBeenLastCalledWith({ fillOpacity: 0.48 })
+
+    // Atalho de opacidade (clique direto) -> 1 commit
+    fireEvent.click(screen.getByRole('button', { name: '0%' }))
+    expect(onUpdateStyle).toHaveBeenCalledTimes(3)
+    expect(onUpdateStyle).toHaveBeenLastCalledWith({ fillOpacity: 0 })
+  })
+
+  it('cancela prévia de opacidade ao clicar diretamente em Restaurar padrão', () => {
+    const onUpdateStyle = vi.fn()
+    const onResetStyle = vi.fn()
+    const onStylePreviewChange = vi.fn()
+
+    render(
+      <NodeInspector
+        record={makeNoteNode({ style: { fillOpacity: 0.5 } })}
+        onApplyProperties={noop}
+        onUpdateTitle={noop}
+        onUpdateStyle={onUpdateStyle}
+        onResetStyle={onResetStyle}
+        onStylePreviewChange={onStylePreviewChange}
+        onClose={noop}
+      />,
+      { wrapper: ReactFlowProvider },
+    )
+
+    const slider = screen.getByRole('slider', { name: 'Opacidade do preenchimento' })
+    const resetButton = screen.getByRole('button', { name: 'Restaurar padrão' })
+
+    fireEvent.pointerDown(slider)
+    fireEvent.change(slider, { target: { value: '20' } })
+    fireEvent.blur(slider, { relatedTarget: resetButton })
+    fireEvent.click(resetButton)
+
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith(null)
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+    expect(onResetStyle).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancela arraste de opacidade e remove listeners se o valor confirmado mudar externamente', () => {
+    const onUpdateStyle = vi.fn()
+    const onStylePreviewChange = vi.fn()
+    const removeEventListenerSpy = vi.spyOn(window, 'removeEventListener')
+
+    try {
+      const { rerender } = render(
+        <NodeInspector
+          record={makeNoteNode({ style: { fillOpacity: 1 } })}
+          onApplyProperties={noop}
+          onUpdateTitle={noop}
+          onUpdateStyle={onUpdateStyle}
+          onResetStyle={noop}
+          onStylePreviewChange={onStylePreviewChange}
+          onClose={noop}
+        />,
+        { wrapper: ReactFlowProvider },
+      )
+
+      const slider = screen.getByRole('slider', { name: 'Opacidade do preenchimento' })
+
+      fireEvent.pointerDown(slider)
+      fireEvent.change(slider, { target: { value: '30' } })
+      expect(onStylePreviewChange).toHaveBeenLastCalledWith({ fillOpacity: 0.3 })
+      expect(onUpdateStyle).not.toHaveBeenCalled()
+
+      // Mudança externa do valor confirmado durante o arraste (mesmo ID)
+      rerender(
+        <NodeInspector
+          record={makeNoteNode({ style: { fillOpacity: 0.8 } })}
+          onApplyProperties={noop}
+          onUpdateTitle={noop}
+          onUpdateStyle={onUpdateStyle}
+          onResetStyle={noop}
+          onStylePreviewChange={onStylePreviewChange}
+          onClose={noop}
+        />,
+      )
+
+      expect(slider).toHaveValue('80')
+      expect(onStylePreviewChange).toHaveBeenLastCalledWith(null)
+      expect(removeEventListenerSpy).toHaveBeenCalledWith('pointerup', expect.any(Function))
+      expect(removeEventListenerSpy).toHaveBeenCalledWith('pointercancel', expect.any(Function))
+
+      const previewCallsAfterExternalChange = onStylePreviewChange.mock.calls.length
+
+      // Eventos tardios do mesmo gesto não devem criar prévia nem gravação
+      fireEvent.change(slider, { target: { value: '25' } })
+      fireEvent.pointerUp(slider)
+      fireEvent.pointerUp(window)
+
+      expect(slider).toHaveValue('80')
+      expect(onStylePreviewChange).toHaveBeenCalledTimes(previewCallsAfterExternalChange)
+      expect(onUpdateStyle).not.toHaveBeenCalled()
+
+      // Novo gesto explícito volta a operar normalmente sobre o estado atual (80%)
+      fireEvent.pointerDown(slider)
+      fireEvent.change(slider, { target: { value: '60' } })
+      expect(onStylePreviewChange).toHaveBeenLastCalledWith({ fillOpacity: 0.6 })
+      fireEvent.pointerUp(slider)
+
+      expect(onUpdateStyle).toHaveBeenCalledTimes(1)
+      expect(onUpdateStyle).toHaveBeenLastCalledWith({ fillOpacity: 0.6 })
+    } finally {
+      removeEventListenerSpy.mockRestore()
+    }
+  })
+
+  it('cancela repetição de teclado no slider de opacidade se o valor confirmado mudar externamente', () => {
+    const onUpdateStyle = vi.fn()
+    const onStylePreviewChange = vi.fn()
+
+    const { rerender } = render(
+      <NodeInspector
+        record={makeNoteNode({ style: { fillOpacity: 0.5 } })}
+        onApplyProperties={noop}
+        onUpdateTitle={noop}
+        onUpdateStyle={onUpdateStyle}
+        onResetStyle={noop}
+        onStylePreviewChange={onStylePreviewChange}
+        onClose={noop}
+      />,
+      { wrapper: ReactFlowProvider },
+    )
+
+    const slider = screen.getByRole('slider', { name: 'Opacidade do preenchimento' })
+
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    fireEvent.change(slider, { target: { value: '49' } })
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith({ fillOpacity: 0.49 })
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+
+    // Mudança externa do valor confirmado durante a repetição (mesmo ID)
+    rerender(
+      <NodeInspector
+        record={makeNoteNode({ style: { fillOpacity: 0.8 } })}
+        onApplyProperties={noop}
+        onUpdateTitle={noop}
+        onUpdateStyle={onUpdateStyle}
+        onResetStyle={noop}
+        onStylePreviewChange={onStylePreviewChange}
+        onClose={noop}
+      />,
+    )
+
+    expect(slider).toHaveValue('80')
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith(null)
+
+    const previewCallsAfterExternalChange = onStylePreviewChange.mock.calls.length
+
+    // Eventos tardios da mesma repetição não devem criar prévia nem gravação
+    fireEvent.keyDown(slider, { key: 'ArrowLeft', repeat: true })
+    fireEvent.change(slider, { target: { value: '48' } })
+    fireEvent.keyUp(slider, { key: 'ArrowLeft' })
+
+    expect(slider).toHaveValue('80')
+    expect(onStylePreviewChange).toHaveBeenCalledTimes(previewCallsAfterExternalChange)
+    expect(onUpdateStyle).not.toHaveBeenCalled()
+
+    // Novo gesto explícito volta a operar normalmente sobre o estado atual (80%)
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    fireEvent.change(slider, { target: { value: '79' } })
+    expect(onStylePreviewChange).toHaveBeenLastCalledWith({ fillOpacity: 0.79 })
+    fireEvent.keyUp(slider, { key: 'ArrowLeft' })
+
+    expect(onUpdateStyle).toHaveBeenCalledTimes(1)
+    expect(onUpdateStyle).toHaveBeenLastCalledWith({ fillOpacity: 0.79 })
+  })
+})

@@ -158,6 +158,14 @@ export function updateGroup(
       patch.fillOpacity === undefined ? undefined : validateFillOpacity(patch.fillOpacity)
   }
 
+  if (
+    nextName === target.name &&
+    nextColor === target.color &&
+    nextFillOpacity === target.fillOpacity
+  ) {
+    return snapshot
+  }
+
   const now = Date.now()
   const updatedGroup: GroupRecord = {
     id: target.id,

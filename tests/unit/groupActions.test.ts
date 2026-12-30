@@ -341,6 +341,18 @@ describe('groupActions', () => {
       expect('fillOpacity' in next.groups[0]).toBe(false)
     })
 
+    it('retorna o mesmo snapshot quando nenhum campo do grupo mudou', () => {
+      const snapshot = makeSnapshot()
+      const current = snapshot.groups[0]
+      const next = updateGroup(snapshot, current.id, {
+        name: `  ${current.name}  `,
+        color: current.color?.toLowerCase(),
+        fillOpacity: current.fillOpacity,
+      })
+
+      expect(next).toBe(snapshot)
+    })
+
     it('lança erro para grupo inexistente ou campos inválidos', () => {
       const snapshot = makeSnapshot()
       expect(() => updateGroup(snapshot, 'nao-existe', { name: 'Novo' })).toThrow(

@@ -156,6 +156,8 @@ export function ConnectionInspector({
   const [widthDraft, setWidthDraft] = useState<number | null>(null);
 
   const widthDraftRef = useRef<number | null>(null);
+  const colorPreviewRef = useRef<string | null>(null);
+  colorPreviewRef.current = colorPreview;
   const pointerCleanupRef = useRef<(() => void) | null>(null);
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -163,6 +165,8 @@ export function ConnectionInspector({
   onChangeRef.current = onChange;
   const onPreviewWidthRef = useRef(onPreviewWidth);
   onPreviewWidthRef.current = onPreviewWidth;
+  const onPreviewColorRef = useRef(onPreviewColor);
+  onPreviewColorRef.current = onPreviewColor;
 
   const displayedWidth = widthDraft ?? committedWidth;
 
@@ -186,6 +190,10 @@ export function ConnectionInspector({
       if (widthDraftRef.current !== null) {
         widthDraftRef.current = null;
         onPreviewWidthRef.current?.(null);
+      }
+      if (colorPreviewRef.current !== null) {
+        colorPreviewRef.current = null;
+        onPreviewColorRef.current?.(null);
       }
     };
   }, []);
@@ -220,14 +228,17 @@ export function ConnectionInspector({
 
   const handleWidthPointerDown = () => {
     pointerCleanupRef.current?.();
-    const handlePointerEnd = () => {
+    const handlePointerUp = () => {
       commitWidthDraft();
     };
-    window.addEventListener('pointerup', handlePointerEnd, { once: true });
-    window.addEventListener('pointercancel', handlePointerEnd, { once: true });
+    const handlePointerCancel = () => {
+      cancelWidthDraft();
+    };
+    window.addEventListener('pointerup', handlePointerUp, { once: true });
+    window.addEventListener('pointercancel', handlePointerCancel, { once: true });
     pointerCleanupRef.current = () => {
-      window.removeEventListener('pointerup', handlePointerEnd);
-      window.removeEventListener('pointercancel', handlePointerEnd);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
     };
   };
 

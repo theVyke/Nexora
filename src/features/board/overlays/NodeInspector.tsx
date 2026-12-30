@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -92,6 +93,7 @@ export type NodeInspectorProps = {
   onUpdateStyle: (patch: Partial<NodeStyle>) => void
   onResetStyle: () => void
   onBorderPreviewChange?: (color: string | null) => void
+  onStylePreviewChange?: (patch: Partial<NodeStyle> | null) => void
   onClose: () => void
 }
 
@@ -123,6 +125,17 @@ const TEXT_COLOR_SWATCHES: readonly { hex: string; name: string }[] = [
 ]
 
 const OPACITY_PRESETS = [0, 50, 100] as const
+
+const RANGE_COMMIT_KEYS = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+])
 
 function ColorField({
   kind,
@@ -313,7 +326,14 @@ function ColorField({
             className="nx-node-inspector-auto-btn"
             aria-label={autoResetLabel ?? `Voltar ${label.toLowerCase()} para automático`}
             title="Voltar para cor automática"
-            onClick={onResetToAuto}
+            onClick={() => {
+              if (baselineRef.current !== null || previewColor !== null) {
+                baselineRef.current = null
+                setPreviewColor(null)
+                onPreviewChange?.(null)
+              }
+              onResetToAuto()
+            }}
           >
             Automático
           </button>
@@ -390,10 +410,14 @@ function TextColorsSection({
   record,
   resolved,
   onUpdateStyle,
+  onTitlePreviewChange,
+  onBodyPreviewChange,
 }: {
   record: TextNodeRecord
   resolved: ResolvedNodeStyle
   onUpdateStyle: (patch: Partial<NodeStyle>) => void
+  onTitlePreviewChange?: (color: string | null) => void
+  onBodyPreviewChange?: (color: string | null) => void
 }) {
   const contrast = useTextNodeContrast(record)
   const titleInputRef = useRef<HTMLInputElement>(null)
@@ -475,6 +499,7 @@ function TextColorsSection({
         inputRef={titleInputRef}
         onChange={(titleColor) => onUpdateStyle({ titleColor })}
         onResetToAuto={() => onUpdateStyle({ titleColor: undefined })}
+        onPreviewChange={onTitlePreviewChange}
       />
 
       <ColorField
@@ -488,6 +513,7 @@ function TextColorsSection({
         autoResetLabel="Voltar cor do corpo para automático"
         onChange={(bodyColor) => onUpdateStyle({ bodyColor })}
         onResetToAuto={() => onUpdateStyle({ bodyColor: undefined })}
+        onPreviewChange={onBodyPreviewChange}
       />
     </>
   )
@@ -524,6 +550,7 @@ export function NodeInspector({
   onUpdateStyle,
   onResetStyle,
   onBorderPreviewChange,
+  onStylePreviewChange,
   onClose,
 }: NodeInspectorProps) {
   const [typographyOpen, setTypographyOpen] = useState(false)
@@ -559,9 +586,239 @@ export function NodeInspector({
   const [heightDraft, setHeightDraft] = useState(() => String(Math.round(record.height)))
   const [changedAxis, setChangedAxis] = useState<'width' | 'height'>('width')
 
+  const [opacityDraft, setOpacityDraft] = useState<number | null>(null)
+  const opacityDraftRef = useRef<number | null>(null)
+  const opacityBaselineRef = useRef<number | null>(null)
+  const opacityPointerCleanupRef = useRef<(() => void) | null>(null)
+  const opacityGestureRef = useRef<{
+    source: 'pointer' | 'keyboard'
+    key?: string
+    cancelled: boolean
+  } | null>(null)
+  const previewPatchRef = useRef<Partial<NodeStyle>>({})
+  const onStylePreviewChangeRef = useRef(onStylePreviewChange)
+  onStylePreviewChangeRef.current = onStylePreviewChange
+  const onUpdateStyleRef = useRef(onUpdateStyle)
+  onUpdateStyleRef.current = onUpdateStyle
+  const committedOpacityRef = useRef(opacityPercent)
+  committedOpacityRef.current = opacityPercent
+  const displayedOpacityPercent = opacityDraft ?? opacityPercent
+
+  const emitStylePreviewField = useCallback(
+    <K extends keyof NodeStyle>(key: K, value: NodeStyle[K] | null) => {
+      if (!onStylePreviewChangeRef.current) {
+        return
+      }
+      const nextPatch: Partial<NodeStyle> = { ...previewPatchRef.current }
+      if (value === null) {
+        delete nextPatch[key]
+      } else {
+        nextPatch[key] = value
+      }
+      previewPatchRef.current = nextPatch
+      onStylePreviewChangeRef.current(
+        Object.keys(nextPatch).length > 0 ? nextPatch : null,
+      )
+    },
+    [],
+  )
+
+  const handleBackgroundPreviewChange = useCallback(
+    (color: string | null) => emitStylePreviewField('backgroundColor', color),
+    [emitStylePreviewField],
+  )
+  const handleTitleColorPreviewChange = useCallback(
+    (color: string | null) => emitStylePreviewField('titleColor', color),
+    [emitStylePreviewField],
+  )
+  const handleBodyColorPreviewChange = useCallback(
+    (color: string | null) => emitStylePreviewField('bodyColor', color),
+    [emitStylePreviewField],
+  )
+
+  const clearOpacityPointerListeners = useCallback(() => {
+    opacityPointerCleanupRef.current?.()
+    opacityPointerCleanupRef.current = null
+  }, [])
+
+  const resetOpacityDraftState = useCallback(() => {
+    opacityDraftRef.current = null
+    opacityBaselineRef.current = null
+    setOpacityDraft(null)
+    if ('fillOpacity' in previewPatchRef.current) {
+      emitStylePreviewField('fillOpacity', null)
+    }
+  }, [emitStylePreviewField])
+
+  const commitOpacityDraft = useCallback(() => {
+    clearOpacityPointerListeners()
+    const gesture = opacityGestureRef.current
+    if (gesture?.cancelled) {
+      opacityGestureRef.current = null
+      resetOpacityDraftState()
+      return
+    }
+    opacityGestureRef.current = null
+    const pending = opacityDraftRef.current
+    if (pending === null) {
+      return
+    }
+    const baseline = opacityBaselineRef.current ?? committedOpacityRef.current
+    opacityDraftRef.current = null
+    opacityBaselineRef.current = null
+    setOpacityDraft(null)
+    emitStylePreviewField('fillOpacity', null)
+    if (pending !== baseline) {
+      onUpdateStyleRef.current({ fillOpacity: pending / 100 })
+    }
+  }, [clearOpacityPointerListeners, emitStylePreviewField, resetOpacityDraftState])
+
+  const cancelOpacityDraft = useCallback(
+    (preserveCancelledGesture = false) => {
+      clearOpacityPointerListeners()
+      if (preserveCancelledGesture && opacityGestureRef.current !== null) {
+        opacityGestureRef.current.cancelled = true
+      } else {
+        opacityGestureRef.current = null
+      }
+      if (opacityDraftRef.current === null && opacityBaselineRef.current === null) {
+        if ('fillOpacity' in previewPatchRef.current) {
+          emitStylePreviewField('fillOpacity', null)
+        }
+        return
+      }
+      resetOpacityDraftState()
+    },
+    [clearOpacityPointerListeners, emitStylePreviewField, resetOpacityDraftState],
+  )
+
+  const handleOpacityPointerDown = () => {
+    clearOpacityPointerListeners()
+    opacityGestureRef.current = { source: 'pointer', cancelled: false }
+    const handlePointerUp = () => {
+      commitOpacityDraft()
+    }
+    const handlePointerCancel = () => {
+      cancelOpacityDraft()
+    }
+    window.addEventListener('pointerup', handlePointerUp, { once: true })
+    window.addEventListener('pointercancel', handlePointerCancel, { once: true })
+    opacityPointerCleanupRef.current = () => {
+      window.removeEventListener('pointerup', handlePointerUp)
+      window.removeEventListener('pointercancel', handlePointerCancel)
+    }
+  }
+
+  const handleOpacityRangeChange = (percent: number) => {
+    if (opacityGestureRef.current?.cancelled) {
+      return
+    }
+    const clamped = Math.min(100, Math.max(0, Math.round(percent)))
+    if (opacityBaselineRef.current === null) {
+      opacityBaselineRef.current = committedOpacityRef.current
+    }
+    opacityDraftRef.current = clamped
+    setOpacityDraft(clamped)
+    emitStylePreviewField('fillOpacity', clamped / 100)
+  }
+
+  const handleOpacityKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) {
+      return
+    }
+    if (RANGE_COMMIT_KEYS.has(event.key)) {
+      if (event.repeat && opacityGestureRef.current?.cancelled) {
+        event.preventDefault()
+        return
+      }
+      if (!event.repeat || opacityGestureRef.current === null) {
+        opacityGestureRef.current = {
+          source: 'keyboard',
+          key: event.key,
+          cancelled: false,
+        }
+      }
+      return
+    }
+    if (
+      event.key === 'Escape' &&
+      (opacityDraftRef.current !== null || opacityBaselineRef.current !== null)
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      cancelOpacityDraft(true)
+      return
+    }
+    if (event.key === 'Enter' && opacityDraftRef.current !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+      commitOpacityDraft()
+    }
+  }
+
+  const handleOpacityKeyUp = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!RANGE_COMMIT_KEYS.has(event.key)) {
+      return
+    }
+    const gesture = opacityGestureRef.current
+    if (gesture?.source === 'keyboard') {
+      if (gesture.cancelled) {
+        opacityGestureRef.current = null
+        return
+      }
+      opacityGestureRef.current = null
+    }
+    if (opacityDraftRef.current !== null) {
+      commitOpacityDraft()
+    }
+  }
+
+  const handleOpacityBlur = (event: FocusEvent<HTMLInputElement>) => {
+    if (opacityGestureRef.current?.cancelled) {
+      clearOpacityPointerListeners()
+      opacityGestureRef.current = null
+      resetOpacityDraftState()
+      return
+    }
+    const nextFocus = event.relatedTarget as HTMLElement | null
+    if (nextFocus instanceof HTMLElement && nextFocus.dataset.resetStyle === 'true') {
+      cancelOpacityDraft()
+      return
+    }
+    commitOpacityDraft()
+  }
+
   useEffect(() => {
     setLockSquare(false)
-  }, [record.id])
+    clearOpacityPointerListeners()
+    opacityGestureRef.current = null
+    opacityDraftRef.current = null
+    opacityBaselineRef.current = null
+    setOpacityDraft(null)
+    if (Object.keys(previewPatchRef.current).length > 0) {
+      previewPatchRef.current = {}
+      onStylePreviewChangeRef.current?.(null)
+    }
+  }, [record.id, clearOpacityPointerListeners])
+
+  useEffect(() => {
+    // Mudança externa do valor confirmado cancela o gesto conflitante e
+    // impede que eventos tardios do mesmo arraste ou repetição criem gravação.
+    cancelOpacityDraft(true)
+  }, [opacityPercent, cancelOpacityDraft])
+
+  useEffect(() => {
+    return () => {
+      clearOpacityPointerListeners()
+      opacityGestureRef.current = null
+      opacityDraftRef.current = null
+      opacityBaselineRef.current = null
+      if (Object.keys(previewPatchRef.current).length > 0) {
+        previewPatchRef.current = {}
+        onStylePreviewChangeRef.current?.(null)
+      }
+    }
+  }, [clearOpacityPointerListeners])
 
   useEffect(() => {
     setTitleDraft(record.data.title)
@@ -686,8 +943,9 @@ export function NodeInspector({
     })
   }
 
-  const handleOpacityPercentChange = (percent: number) => {
-    const clamped = Math.min(100, Math.max(0, Math.round(percent)))
+  const handleOpacityPresetClick = (preset: number) => {
+    cancelOpacityDraft()
+    const clamped = Math.min(100, Math.max(0, Math.round(preset)))
     onUpdateStyle({ fillOpacity: clamped / 100 })
   }
 
@@ -909,6 +1167,7 @@ export function NodeInspector({
           color={resolved.backgroundColor}
           swatches={BACKGROUND_SWATCHES}
           onChange={(backgroundColor) => onUpdateStyle({ backgroundColor })}
+          onPreviewChange={onStylePreviewChange ? handleBackgroundPreviewChange : undefined}
         />
         <ColorField
           kind="outline"
@@ -925,6 +1184,8 @@ export function NodeInspector({
             record={record}
             resolved={resolved}
             onUpdateStyle={onUpdateStyle}
+            onTitlePreviewChange={onStylePreviewChange ? handleTitleColorPreviewChange : undefined}
+            onBodyPreviewChange={onStylePreviewChange ? handleBodyColorPreviewChange : undefined}
           />
         ) : (
           <ColorField
@@ -938,6 +1199,7 @@ export function NodeInspector({
             autoResetLabel="Voltar cor do título para automático"
             onChange={(titleColor) => onUpdateStyle({ titleColor })}
             onResetToAuto={() => onUpdateStyle({ titleColor: undefined })}
+            onPreviewChange={onStylePreviewChange ? handleTitleColorPreviewChange : undefined}
           />
         )}
       </div>
@@ -948,7 +1210,7 @@ export function NodeInspector({
             Opacidade do preenchimento
           </label>
           <output aria-hidden="true" className="nx-node-inspector-opacity-value">
-            {opacityPercent}%
+            {displayedOpacityPercent}%
           </output>
         </div>
         <input
@@ -958,9 +1220,14 @@ export function NodeInspector({
           max={100}
           step={1}
           className="nx-node-inspector-range"
-          value={opacityPercent}
-          aria-valuetext={`${opacityPercent}%`}
-          onChange={(event) => handleOpacityPercentChange(Number(event.target.value))}
+          value={displayedOpacityPercent}
+          aria-valuetext={`${displayedOpacityPercent}%`}
+          onPointerDown={handleOpacityPointerDown}
+          onChange={(event) => handleOpacityRangeChange(Number(event.target.value))}
+          onPointerUp={commitOpacityDraft}
+          onKeyDown={handleOpacityKeyDown}
+          onKeyUp={handleOpacityKeyUp}
+          onBlur={handleOpacityBlur}
         />
         <div className="nx-node-inspector-presets" role="group" aria-label="Atalhos de opacidade">
           {OPACITY_PRESETS.map((preset) => (
@@ -968,8 +1235,8 @@ export function NodeInspector({
               key={preset}
               type="button"
               className="nx-node-inspector-preset-btn"
-              aria-pressed={opacityPercent === preset}
-              onClick={() => handleOpacityPercentChange(preset)}
+              aria-pressed={displayedOpacityPercent === preset}
+              onClick={() => handleOpacityPresetClick(preset)}
             >
               {preset}%
             </button>
@@ -984,7 +1251,12 @@ export function NodeInspector({
         className="nx-node-inspector-btn"
         data-reset-style="true"
         disabled={!canReset}
-        onClick={onResetStyle}
+        onClick={() => {
+          cancelOpacityDraft()
+          previewPatchRef.current = {}
+          onStylePreviewChangeRef.current?.(null)
+          onResetStyle()
+        }}
       >
         <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
         <span>Restaurar padrão</span>

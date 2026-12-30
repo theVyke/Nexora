@@ -357,6 +357,104 @@ describe('ConnectionInspector', () => {
     expect(screen.getByText('1,5 px')).toBeInTheDocument();
   });
 
+  it('cancela prévia de espessura com pointercancel sem confirmar', () => {
+    const onChangeSpy = vi.fn();
+    const onPreviewWidth = vi.fn();
+
+    render(
+      <ControlledInspector
+        onChangeSpy={onChangeSpy}
+        onPreviewWidth={onPreviewWidth}
+      />,
+    );
+
+    const widthSlider = screen.getByRole('slider', { name: 'Espessura' });
+    fireEvent.pointerDown(widthSlider);
+    fireEvent.change(widthSlider, { target: { value: '5' } });
+    expect(onPreviewWidth).toHaveBeenLastCalledWith(5);
+
+    fireEvent.pointerCancel(widthSlider);
+    expect(onPreviewWidth).toHaveBeenLastCalledWith(null);
+    expect(onChangeSpy).not.toHaveBeenCalled();
+    expect(screen.getByText('1,5 px')).toBeInTheDocument();
+  });
+
+  it('agrupa ajustes de espessura por teclado até keyup e registra dois gestos separados', () => {
+    const onChangeSpy = vi.fn();
+    const onPreviewWidth = vi.fn();
+
+    render(
+      <ControlledInspector
+        onChangeSpy={onChangeSpy}
+        onPreviewWidth={onPreviewWidth}
+      />,
+    );
+
+    const widthSlider = screen.getByRole('slider', { name: 'Espessura' });
+
+    // Gesto 1: teclado (ArrowRight repetido até keyup)
+    fireEvent.keyDown(widthSlider, { key: 'ArrowRight' });
+    fireEvent.change(widthSlider, { target: { value: '2' } });
+    fireEvent.keyDown(widthSlider, { key: 'ArrowRight', repeat: true });
+    fireEvent.change(widthSlider, { target: { value: '2.5' } });
+    expect(onChangeSpy).not.toHaveBeenCalled();
+
+    fireEvent.keyUp(widthSlider, { key: 'ArrowRight' });
+    expect(onChangeSpy).toHaveBeenCalledTimes(1);
+    expect(onChangeSpy).toHaveBeenLastCalledWith({
+      ...INITIAL_STYLE,
+      strokeWidth: 2.5,
+    });
+
+    // Gesto 2: arraste separado
+    fireEvent.pointerDown(widthSlider);
+    fireEvent.change(widthSlider, { target: { value: '4' } });
+    fireEvent.pointerUp(widthSlider);
+    expect(onChangeSpy).toHaveBeenCalledTimes(2);
+    expect(onChangeSpy).toHaveBeenLastCalledWith({
+      ...INITIAL_STYLE,
+      strokeWidth: 4,
+    });
+  });
+
+  it('agrupa vários tons do seletor nativo de cor, cancela com Escape e ignora volta à cor inicial', () => {
+    const onChangeSpy = vi.fn();
+    const onPreviewColor = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <ConnectionInspector
+        source="Cais Velho"
+        target="Farol do Norte"
+        value={INITIAL_STYLE}
+        onChange={onChangeSpy}
+        onPreviewColor={onPreviewColor}
+        onDelete={vi.fn()}
+        onClose={onClose}
+      />,
+    );
+
+    const picker = screen.getByLabelText('Selecionar cor da conexão');
+
+    // Múltiplos tons no seletor nativo ficam em prévia
+    fireEvent.change(picker, { target: { value: '#112233' } });
+    fireEvent.change(picker, { target: { value: '#445566' } });
+    expect(onPreviewColor).toHaveBeenLastCalledWith('#445566');
+    expect(onChangeSpy).not.toHaveBeenCalled();
+
+    // Esc cancela prévia sem fechar painel
+    fireEvent.keyDown(picker, { key: 'Escape' });
+    expect(onPreviewColor).toHaveBeenLastCalledWith(null);
+    expect(onChangeSpy).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Voltar à cor inicial antes de confirmar não gera commit
+    fireEvent.change(picker, { target: { value: '#ef4e03' } });
+    fireEvent.change(picker, { target: { value: '#878783' } });
+    fireEvent.blur(picker);
+    expect(onChangeSpy).not.toHaveBeenCalled();
+  });
+
   it('alterna padrão do traço entre Contínuo, Tracejado e Pontilhado preservando os demais campos', async () => {
     const user = userEvent.setup();
     const onChangeSpy = vi.fn();

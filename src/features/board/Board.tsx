@@ -272,6 +272,10 @@ function BoardCanvas({
     nodeId: string
     color: string
   } | null>(null)
+  const [nodeStylePreview, setNodeStylePreview] = useState<{
+    nodeId: string
+    patch: Partial<NodeStyle>
+  } | null>(null)
   const [edgeWidthPreview, setEdgeWidthPreview] = useState<{
     edgeId: string
     width: number
@@ -1594,6 +1598,9 @@ function BoardCanvas({
     setBorderPreview((prev) =>
       prev && prev.nodeId === selectedPropertyNode?.id ? prev : null,
     )
+    setNodeStylePreview((prev) =>
+      prev && prev.nodeId === selectedPropertyNode?.id ? prev : null,
+    )
   }, [selectedPropertyNode?.id])
 
   const handleToggleProperties = useCallback((nodeId: string) => {
@@ -1773,6 +1780,7 @@ function BoardCanvas({
   const handleResetNodeStyle = useCallback(
     (nodeId: string) => {
       setBorderPreview((prev) => (prev?.nodeId === nodeId ? null : prev))
+      setNodeStylePreview((prev) => (prev?.nodeId === nodeId ? null : prev))
       const currentSnapshot = snapshotRef.current
       const existing = currentSnapshot.nodes.find((n) => n.id === nodeId)
       if (!existing || !supportsNodeProperties(existing) || existing.style === undefined) {
@@ -2176,7 +2184,22 @@ function BoardCanvas({
     const prevCache = contentNodeCacheRef.current
     const nextCache = new Map<string, CachedContentNode>()
 
-    const contentNodes: BoardNode[] = allNodesWithDraft.map((record) => {
+    const contentNodes: BoardNode[] = allNodesWithDraft.map((baseRecord) => {
+      let record = baseRecord
+      if (nodeStylePreview && nodeStylePreview.nodeId === baseRecord.id) {
+        const previewStyle = normalizeNodeStyle(
+          { ...(baseRecord.style ?? {}), ...nodeStylePreview.patch },
+          baseRecord,
+        )
+        if (!areNodeStylesEqual(baseRecord.style, previewStyle)) {
+          if (previewStyle === undefined) {
+            const { style: _removed, ...rest } = baseRecord
+            record = rest as NodeRecord
+          } else {
+            record = { ...baseRecord, style: previewStyle } as NodeRecord
+          }
+        }
+      }
       const selected = selectedNodeIdSet.has(record.id)
       const isEditing = editingNodeId === record.id
       const isResizing = resizePreview?.nodeId === record.id
@@ -2330,6 +2353,7 @@ function BoardCanvas({
     callbacks,
     draftNode?.id,
     isVirtualized,
+    nodeStylePreview,
   ])
 
   const handleReconnect = useCallback((id: string, end: 'source' | 'target', nodeId: string, handle: string) => {
@@ -2688,6 +2712,38 @@ function BoardCanvas({
   const handleEdgeUpdate = useCallback(
     (edgeId: string, style: EdgeStyle) => {
       const current = snapshotRef.current
+      const existing = current.edges.find((edge) => edge.id === edgeId) as
+        | (EdgeRecord & {
+            strokeWidth?: number
+            strokePattern?: 'solid' | 'dashed' | 'dotted'
+          })
+        | undefined
+      if (!existing) {
+        return
+      }
+      const nextDescription = style.description ?? existing.description ?? ''
+      const nextStrokeWidth =
+        'strokeWidth' in style
+          ? style.strokeWidth !== undefined && Number.isFinite(style.strokeWidth)
+            ? Math.round(Math.min(8, Math.max(0.5, style.strokeWidth)) * 10) / 10
+            : undefined
+          : existing.strokeWidth
+      const nextStrokePattern =
+        'strokePattern' in style ? style.strokePattern : existing.strokePattern
+
+      const hasChange =
+        existing.label !== style.label ||
+        (existing.description ?? '') !== nextDescription ||
+        existing.path !== style.path ||
+        existing.color !== style.color ||
+        existing.direction !== style.direction ||
+        existing.strokeWidth !== nextStrokeWidth ||
+        existing.strokePattern !== nextStrokePattern
+
+      if (!hasChange) {
+        return
+      }
+
       const now = Date.now()
       onCommit({
         ...current,
@@ -2698,7 +2754,7 @@ function BoardCanvas({
           const updated = {
             ...edge,
             label: style.label,
-            description: style.description ?? edge.description ?? '',
+            description: nextDescription,
             path: style.path,
             color: style.color,
             direction: style.direction,
@@ -2708,16 +2764,15 @@ function BoardCanvas({
             strokePattern?: 'solid' | 'dashed' | 'dotted'
           }
           if ('strokeWidth' in style) {
-            if (style.strokeWidth !== undefined && Number.isFinite(style.strokeWidth)) {
-              updated.strokeWidth =
-                Math.round(Math.min(8, Math.max(0.5, style.strokeWidth)) * 10) / 10
+            if (nextStrokeWidth !== undefined) {
+              updated.strokeWidth = nextStrokeWidth
             } else {
               delete updated.strokeWidth
             }
           }
           if ('strokePattern' in style) {
-            if (style.strokePattern !== undefined) {
-              updated.strokePattern = style.strokePattern
+            if (nextStrokePattern !== undefined) {
+              updated.strokePattern = nextStrokePattern
             } else {
               delete updated.strokePattern
             }
@@ -2733,6 +2788,7 @@ function BoardCanvas({
     (edgeId: string) => {
       const current = snapshotRef.current
       setEdgeWidthPreview((prev) => (prev?.edgeId === edgeId ? null : prev))
+      setEdgeColorPreview((prev) => (prev?.edgeId === edgeId ? null : prev))
       onCommit({
         ...current,
         edges: current.edges.filter((edge) => edge.id !== edgeId),
@@ -3529,6 +3585,7 @@ function BoardCanvas({
             onDelete={() => handleDeleteEdge(selectedEdge.id)}
             onClose={() => {
               setEdgeWidthPreview(null)
+              setEdgeColorPreview(null)
               selectSingleEdge(null)
             }}
           />
@@ -3557,8 +3614,12 @@ function BoardCanvas({
             onBorderPreviewChange={(color) => {
               setBorderPreview(color ? { nodeId: selectedPropertyNode.id, color } : null)
             }}
+            onStylePreviewChange={(patch) => {
+              setNodeStylePreview(patch ? { nodeId: selectedPropertyNode.id, patch } : null)
+            }}
             onClose={() => {
               setBorderPreview(null)
+              setNodeStylePreview(null)
               setPropertiesOpen(false)
               boardRef.current?.focus()
             }}
