@@ -933,6 +933,67 @@
   border-right-width: 1.5px;
 }
 
+.nexora-group-frame[data-resizing="true"] {
+  border-color: var(--nexora-primary, #ef4e03) !important;
+  box-shadow: 0 0 0 1px rgb(239 78 3 / 45%);
+}
+
+.nexora-group-frame[data-drop-preview="enter"] {
+  border-color: var(--nexora-primary, #ef4e03) !important;
+  border-style: dashed;
+  box-shadow: 0 0 0 2px rgb(239 78 3 / 35%);
+}
+
+.nexora-group-frame[data-drop-preview="exit"],
+.nexora-group-frame[data-drop-preview="dissolve"] {
+  border-color: #d97706 !important;
+  border-style: dashed;
+  box-shadow: 0 0 0 2px rgb(217 119 6 / 30%);
+}
+
+.nexora-group-drop-badge {
+  position: absolute;
+  top: -12px;
+  right: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  background-color: var(--nexora-primary, #ef4e03);
+  color: #ffffff;
+  pointer-events: none;
+  z-index: 4;
+  white-space: nowrap;
+}
+
+.nexora-group-drop-badge[data-mode="exit"],
+.nexora-group-drop-badge[data-mode="dissolve"] {
+  background-color: #b45309;
+}
+
+.nexora-group-resize-handle {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background-color: var(--nexora-surface-elevated, #252524);
+  border: 1.5px solid var(--nexora-primary, #ef4e03);
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 3;
+  box-sizing: border-box;
+}
+
+.nexora-group-resize-handle.nw { top: -6px; left: -6px; cursor: nwse-resize; }
+.nexora-group-resize-handle.n  { top: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.nexora-group-resize-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
+.nexora-group-resize-handle.e  { top: 50%; right: -6px; transform: translateY(-50%); cursor: ew-resize; }
+.nexora-group-resize-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+.nexora-group-resize-handle.s  { bottom: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.nexora-group-resize-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+.nexora-group-resize-handle.w  { top: 50%; left: -6px; transform: translateY(-50%); cursor: ew-resize; }
+
 /* ===== Conectores quadrados (Handles) ===== */
 .nexora-handle.react-flow__handle {
   width: 9px;

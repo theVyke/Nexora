@@ -258,12 +258,20 @@ const strictNodeSchema = z.discriminatedUnion('type', [
   }).strict(),
 ])
 
+const strictGroupPaddingSchema = z.object({
+  top: z.number().finite().min(0),
+  right: z.number().finite().min(0),
+  bottom: z.number().finite().min(0),
+  left: z.number().finite().min(0),
+}).strict()
+
 const strictGroupSchema = z.object({
   id,
   canvasId: id,
   name: text,
   color: color.optional(),
   fillOpacity: z.number().min(0).max(1).optional(),
+  padding: strictGroupPaddingSchema.optional(),
   schemaVersion: version,
   createdAt: time,
   updatedAt: time,

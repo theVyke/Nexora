@@ -1,8 +1,43 @@
-import type { CanvasSnapshot, GroupRecord, NodeRecord } from '../../core/domain/canvas'
+import type {
+  CanvasSnapshot,
+  GroupPadding,
+  GroupRecord,
+  NodeRecord,
+  Position,
+} from '../../core/domain/canvas'
+import { getResizeLimits, type NodeRect, type ResizeHandle } from './resize'
+import {
+  computeGroupBounds,
+  computeGroupMemberBounds,
+  MIN_GROUP_PADDING,
+  resolveGroupPadding,
+} from './types'
 
 const HEX_COLOR_PATTERN = /^#[\da-f]{6}$/i
 
-export type GroupPatch = Partial<Pick<GroupRecord, 'name' | 'color' | 'fillOpacity'>>
+export type GroupPatch = Partial<Pick<GroupRecord, 'name' | 'color' | 'fillOpacity' | 'padding'>>
+
+export type GroupDragMembershipMode = 'manual' | 'enter' | 'enter-exit'
+
+export type GroupDragMembershipResolution =
+  | {
+      action: 'enter'
+      nodeId: string
+      targetGroupId: string
+    }
+  | {
+      action: 'exit'
+      nodeId: string
+      sourceGroupId: string
+      willDissolve: boolean
+    }
+  | {
+      action: 'transfer'
+      nodeId: string
+      sourceGroupId: string
+      targetGroupId: string
+      sourceWillDissolve: boolean
+    }
 
 function generateGroupId(existingIds: Set<string>): string {
   for (let attempt = 0; attempt < 16; attempt += 1) {
@@ -132,6 +167,28 @@ export function createGroup(
   }
 }
 
+function arePaddingsEqual(a: GroupPadding | undefined, b: GroupPadding | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left
+}
+
+function validateGroupPadding(padding: GroupPadding): GroupPadding {
+  const fields: Array<keyof GroupPadding> = ['top', 'right', 'bottom', 'left']
+  for (const field of fields) {
+    const value = padding[field]
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      throw new Error('As margens da moldura do grupo devem ser números finitos não negativos.')
+    }
+  }
+  return {
+    top: Math.round(padding.top),
+    right: Math.round(padding.right),
+    bottom: Math.round(padding.bottom),
+    left: Math.round(padding.left),
+  }
+}
+
 export function updateGroup(
   snapshot: CanvasSnapshot,
   id: string,
@@ -158,10 +215,16 @@ export function updateGroup(
       patch.fillOpacity === undefined ? undefined : validateFillOpacity(patch.fillOpacity)
   }
 
+  let nextPadding = target.padding
+  if ('padding' in patch) {
+    nextPadding = patch.padding === undefined ? undefined : validateGroupPadding(patch.padding)
+  }
+
   if (
     nextName === target.name &&
     nextColor === target.color &&
-    nextFillOpacity === target.fillOpacity
+    nextFillOpacity === target.fillOpacity &&
+    arePaddingsEqual(nextPadding, target.padding)
   ) {
     return snapshot
   }
@@ -173,6 +236,7 @@ export function updateGroup(
     name: nextName,
     ...(nextColor !== undefined ? { color: nextColor } : {}),
     ...(nextFillOpacity !== undefined ? { fillOpacity: nextFillOpacity } : {}),
+    ...(nextPadding !== undefined ? { padding: nextPadding } : {}),
     schemaVersion: target.schemaVersion,
     createdAt: target.createdAt,
     updatedAt: now,
@@ -339,4 +403,348 @@ export function moveGroup(
       group.id === id ? { ...group, updatedAt: now } : group,
     ),
   }
+}
+
+export function computeGroupResizePadding(params: {
+  startPadding: GroupPadding
+  handle: ResizeHandle
+  dx: number
+  dy: number
+}): GroupPadding {
+  const { startPadding, handle, dx, dy } = params
+  const hasW = handle.includes('w')
+  const hasE = handle.includes('e')
+  const hasN = handle.includes('n')
+  const hasS = handle.includes('s')
+
+  return {
+    left: hasW
+      ? Math.max(MIN_GROUP_PADDING.left, Math.round(startPadding.left - dx))
+      : Math.round(startPadding.left),
+    right: hasE
+      ? Math.max(MIN_GROUP_PADDING.right, Math.round(startPadding.right + dx))
+      : Math.round(startPadding.right),
+    top: hasN
+      ? Math.max(MIN_GROUP_PADDING.top, Math.round(startPadding.top - dy))
+      : Math.round(startPadding.top),
+    bottom: hasS
+      ? Math.max(MIN_GROUP_PADDING.bottom, Math.round(startPadding.bottom + dy))
+      : Math.round(startPadding.bottom),
+  }
+}
+
+export type ScaledGroupResult = {
+  scale: number
+  members: Record<string, NodeRect>
+  padding: GroupPadding
+}
+
+/**
+ * Calcula escala proporcional para um grupo a partir da alça arrastada.
+ * Mantém a âncora oposta fixa e aplica o mesmo fator de escala às posições
+ * relativas e dimensões de cada membro, respeitando os limites mínimos de
+ * todos os membros. Não altera conteúdo nem tipografia.
+ */
+export function computeProportionalGroupScale(params: {
+  group: GroupRecord
+  members: NodeRecord[]
+  heights?: Record<string, number>
+  startBounds: NodeRect
+  handle: ResizeHandle
+  dx: number
+  dy: number
+}): ScaledGroupResult {
+  const { group, members, heights = {}, startBounds, handle, dx, dy } = params
+  const startPadding = resolveGroupPadding(group)
+
+  if (members.length === 0 || startBounds.width <= 0 || startBounds.height <= 0) {
+    return { scale: 1, members: {}, padding: startPadding }
+  }
+
+  const hasW = handle.includes('w')
+  const hasE = handle.includes('e')
+  const hasN = handle.includes('n')
+  const hasS = handle.includes('s')
+
+  const rawWidth = hasE
+    ? startBounds.width + dx
+    : hasW
+      ? startBounds.width - dx
+      : startBounds.width
+  const rawHeight = hasS
+    ? startBounds.height + dy
+    : hasN
+      ? startBounds.height - dy
+      : startBounds.height
+
+  const scaleX = rawWidth / startBounds.width
+  const scaleY = rawHeight / startBounds.height
+
+  let desiredScale = 1
+  if ((hasE || hasW) && !(hasN || hasS)) {
+    desiredScale = scaleX
+  } else if ((hasN || hasS) && !(hasE || hasW)) {
+    desiredScale = scaleY
+  } else {
+    const diffX = Math.abs(scaleX - 1)
+    const diffY = Math.abs(scaleY - 1)
+    desiredScale = diffX >= diffY ? scaleX : scaleY
+  }
+
+  if (!Number.isFinite(desiredScale)) {
+    desiredScale = 1
+  }
+
+  let minScale = 0
+  for (const member of members) {
+    const limits = getResizeLimits(member)
+    const memberHeight = heights[member.id] ?? member.height
+    const reqW = member.width > 0 ? limits.minWidth / member.width : 1
+    const reqH = memberHeight > 0 ? limits.minHeight / memberHeight : 1
+    minScale = Math.max(minScale, reqW, reqH)
+  }
+
+  const scale = Math.max(minScale, desiredScale)
+
+  const anchorX = hasW
+    ? startBounds.x + startBounds.width
+    : hasE
+      ? startBounds.x
+      : startBounds.x + startBounds.width / 2
+  const anchorY = hasN
+    ? startBounds.y + startBounds.height
+    : hasS
+      ? startBounds.y
+      : startBounds.y + startBounds.height / 2
+
+  const scaledMembers: Record<string, NodeRect> = {}
+  for (const member of members) {
+    const memberHeight = heights[member.id] ?? member.height
+    const limits = getResizeLimits(member)
+    const nextWidth = Math.max(limits.minWidth, Math.round(member.width * scale))
+    const nextHeight = Math.max(limits.minHeight, Math.round(memberHeight * scale))
+    const nextX = Math.round(anchorX + (member.position.x - anchorX) * scale)
+    const nextY = Math.round(anchorY + (member.position.y - anchorY) * scale)
+    scaledMembers[member.id] = {
+      x: nextX,
+      y: nextY,
+      width: nextWidth,
+      height: nextHeight,
+    }
+  }
+
+  const scaledPadding: GroupPadding = {
+    top: Math.max(MIN_GROUP_PADDING.top, Math.round(startPadding.top * scale)),
+    right: Math.max(MIN_GROUP_PADDING.right, Math.round(startPadding.right * scale)),
+    bottom: Math.max(MIN_GROUP_PADDING.bottom, Math.round(startPadding.bottom * scale)),
+    left: Math.max(MIN_GROUP_PADDING.left, Math.round(startPadding.left * scale)),
+  }
+
+  return {
+    scale,
+    members: scaledMembers,
+    padding: scaledPadding,
+  }
+}
+
+export function resizeGroupFrame(
+  snapshot: CanvasSnapshot,
+  id: string,
+  padding: GroupPadding,
+): CanvasSnapshot {
+  return updateGroup(snapshot, id, { padding })
+}
+
+export function scaleGroup(
+  snapshot: CanvasSnapshot,
+  id: string,
+  scaledMembers: Record<string, NodeRect>,
+  padding?: GroupPadding,
+): CanvasSnapshot {
+  const target = findGroupOrThrow(snapshot, id)
+  const now = Date.now()
+  let nodesChanged = false
+
+  const nextNodes = snapshot.nodes.map((node) => {
+    if (node.groupId !== id) {
+      return node
+    }
+    const nextRect = scaledMembers[node.id]
+    if (!nextRect) {
+      return node
+    }
+    if (
+      nextRect.x === node.position.x &&
+      nextRect.y === node.position.y &&
+      nextRect.width === node.width &&
+      nextRect.height === node.height
+    ) {
+      return node
+    }
+    nodesChanged = true
+    return {
+      ...node,
+      position: { x: nextRect.x, y: nextRect.y },
+      width: nextRect.width,
+      height: nextRect.height,
+      updatedAt: now,
+    } as NodeRecord
+  })
+
+  const nextPadding = padding !== undefined ? validateGroupPadding(padding) : target.padding
+  const paddingChanged = !arePaddingsEqual(nextPadding, target.padding)
+
+  if (!nodesChanged && !paddingChanged) {
+    return snapshot
+  }
+
+  const updatedGroup: GroupRecord = {
+    ...target,
+    ...(nextPadding !== undefined ? { padding: nextPadding } : {}),
+    updatedAt: now,
+  }
+
+  return {
+    ...snapshot,
+    nodes: nextNodes,
+    groups: snapshot.groups.map((group) => (group.id === id ? updatedGroup : group)),
+  }
+}
+
+function pointInRect(x: number, y: number, rect: NodeRect): boolean {
+  return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
+}
+
+/**
+ * Resolve de forma determinística a associação de um cartão ao arrastá-lo.
+ * Desempate em sobreposição: menor área -> updatedAt mais recente -> id lexicográfico.
+ * Nunca cria grupos aninhados nem dupla associação.
+ */
+export function resolveGroupDragMembership(params: {
+  snapshot: CanvasSnapshot
+  nodeId: string
+  position: Position
+  mode: GroupDragMembershipMode
+  heights?: Record<string, number>
+}): GroupDragMembershipResolution | null {
+  const { snapshot, nodeId, position, mode, heights = {} } = params
+  if (mode === 'manual') {
+    return null
+  }
+
+  const node = snapshot.nodes.find((item) => item.id === nodeId)
+  if (!node) {
+    return null
+  }
+
+  const nodeHeight = heights[node.id] ?? node.height
+  const centerX = position.x + node.width / 2
+  const centerY = position.y + nodeHeight / 2
+
+  const candidates: Array<{ group: GroupRecord; area: number }> = []
+  for (const group of snapshot.groups) {
+    if (group.id === node.groupId) {
+      continue
+    }
+    const bounds = computeGroupBounds(group, snapshot.nodes, heights)
+    if (!bounds) {
+      continue
+    }
+    if (pointInRect(centerX, centerY, bounds)) {
+      candidates.push({ group, area: bounds.width * bounds.height })
+    }
+  }
+
+  candidates.sort((a, b) => {
+    if (a.area !== b.area) {
+      return a.area - b.area
+    }
+    if (b.group.updatedAt !== a.group.updatedAt) {
+      return b.group.updatedAt - a.group.updatedAt
+    }
+    return a.group.id.localeCompare(b.group.id)
+  })
+
+  const bestTarget = candidates[0]?.group ?? null
+
+  if (!node.groupId) {
+    if (bestTarget) {
+      return {
+        action: 'enter',
+        nodeId,
+        targetGroupId: bestTarget.id,
+      }
+    }
+    return null
+  }
+
+  // Modo 'enter' preserva cartões já agrupados em seu grupo atual.
+  if (mode === 'enter') {
+    return null
+  }
+
+  const currentGroup = snapshot.groups.find((group) => group.id === node.groupId)
+  if (!currentGroup) {
+    return null
+  }
+
+  // Para evitar que a moldura acompanhe o cartão enquanto ele sai, calcula os limites
+  // considerando apenas os demais membros do grupo atual.
+  const remainingMemberBounds = computeGroupMemberBounds(
+    currentGroup.id,
+    snapshot.nodes,
+    heights,
+    nodeId,
+  )
+  const currentPadding = resolveGroupPadding(currentGroup)
+  const stayBounds = remainingMemberBounds
+    ? {
+        x: remainingMemberBounds.x - currentPadding.left,
+        y: remainingMemberBounds.y - currentPadding.top,
+        width: remainingMemberBounds.width + currentPadding.left + currentPadding.right,
+        height: remainingMemberBounds.height + currentPadding.top + currentPadding.bottom,
+      }
+    : null
+
+  if (stayBounds && pointInRect(centerX, centerY, stayBounds)) {
+    return null
+  }
+
+  const remainingCount = snapshot.nodes.reduce(
+    (count, item) => (item.id !== nodeId && item.groupId === currentGroup.id ? count + 1 : count),
+    0,
+  )
+  const willDissolve = remainingCount < 2
+
+  if (bestTarget) {
+    return {
+      action: 'transfer',
+      nodeId,
+      sourceGroupId: currentGroup.id,
+      targetGroupId: bestTarget.id,
+      sourceWillDissolve: willDissolve,
+    }
+  }
+
+  return {
+    action: 'exit',
+    nodeId,
+    sourceGroupId: currentGroup.id,
+    willDissolve,
+  }
+}
+
+export function applyGroupDragMembership(
+  snapshot: CanvasSnapshot,
+  resolution: GroupDragMembershipResolution,
+): CanvasSnapshot {
+  if (resolution.action === 'enter') {
+    return addMembers(snapshot, resolution.targetGroupId, [resolution.nodeId])
+  }
+  if (resolution.action === 'exit') {
+    return removeMember(snapshot, resolution.nodeId)
+  }
+  // Transferência atômica: remove do grupo de origem (dissolvendo se < 2) e adiciona ao destino.
+  const afterRemove = removeMember(snapshot, resolution.nodeId)
+  return addMembers(afterRemove, resolution.targetGroupId, [resolution.nodeId])
 }

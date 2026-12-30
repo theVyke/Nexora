@@ -21,8 +21,11 @@ import {
 import type { JSONContent } from '@tiptap/react'
 import {
   richTextDocument,
+  type CanvasSnapshot,
   type EdgeAnchor,
   type EdgeRecord,
+  type GroupPadding,
+  type GroupRecord,
   type NodeRecord,
   type NodeStyle,
   type Position,
@@ -36,7 +39,16 @@ import { Toolbar, type Tool } from '../tools/Toolbar'
 import { reconnectEndpoint } from './edges/reconnect'
 import { translateRoutes } from './edges/routeTranslation'
 import { GroupControls } from './GroupControls'
-import { moveGroup } from './groupActions'
+import {
+  applyGroupDragMembership,
+  computeGroupResizePadding,
+  computeProportionalGroupScale,
+  moveGroup,
+  resizeGroupFrame,
+  resolveGroupDragMembership,
+  scaleGroup,
+  type GroupDragMembershipResolution,
+} from './groupActions'
 import { ShapeTool, buildDefaultFlowRect, type ShapeKind, type ShapeRect } from './ShapeTool'
 import {
   extractImageFilesFromDataTransfer,
@@ -75,6 +87,7 @@ import {
 import {
   getDefaultEdgeAnchorMode,
   getDefaultEdgePath,
+  getGroupDragMembership,
   isSnapEnabled,
   setConfirmDeletion,
   setSnapEnabled,
@@ -138,6 +151,7 @@ import {
   isGroupNodeId,
   jsonContentToRichText,
   normalizeImageCrop,
+  resolveGroupPadding,
   toGroupFlowId,
   type BoardEdge as BoardEdgeType,
   type BoardNode,
@@ -292,6 +306,29 @@ function BoardCanvas({
     groupId: string
     delta: Position
   } | null>(null)
+  const [groupStylePreview, setGroupStylePreview] = useState<{
+    groupId: string
+    patch: Partial<Pick<GroupRecord, 'name' | 'color' | 'fillOpacity'>>
+  } | null>(null)
+  const [groupResizePreview, setGroupResizePreview] = useState<{
+    groupId: string
+    padding: GroupPadding
+    members?: Record<string, NodeRect>
+  } | null>(null)
+  const groupResizeSessionRef = useRef<{
+    groupId: string
+    handle: ResizeHandle
+    pointerId: number
+    targetElement: HTMLElement | null
+    startClientX: number
+    startClientY: number
+    startBounds: NodeRect
+    startPadding: GroupPadding
+    startMembers: NodeRecord[]
+    cleanup: () => void
+  } | null>(null)
+  const [groupDropPreview, setGroupDropPreview] = useState<GroupDragMembershipResolution | null>(null)
+  const groupDropPreviewRef = useRef<GroupDragMembershipResolution | null>(null)
   const groupDragSessionRef = useRef<{
     groupId: string
     pointerId: number
@@ -1390,6 +1427,221 @@ function BoardCanvas({
     ],
   )
 
+  const handlePreviewGroupStyle = useCallback(
+    (
+      groupId: string | null,
+      patch: Partial<Pick<GroupRecord, 'name' | 'color' | 'fillOpacity'>> | null,
+    ) => {
+      if (!groupId || !patch || Object.keys(patch).length === 0) {
+        setGroupStylePreview(null)
+        return
+      }
+      setGroupStylePreview({ groupId, patch })
+    },
+    [],
+  )
+
+  const cancelActiveGroupResize = useCallback((): boolean => {
+    const session = groupResizeSessionRef.current
+    if (!session) {
+      return false
+    }
+    groupResizeSessionRef.current = null
+    session.cleanup()
+    if (session.targetElement) {
+      try {
+        if (session.targetElement.hasPointerCapture(session.pointerId)) {
+          session.targetElement.releasePointerCapture(session.pointerId)
+        }
+      } catch {
+        // Ignora caso o ponteiro já tenha sido liberado
+      }
+    }
+    setGroupResizePreview(null)
+    return true
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      cancelActiveGroupResize()
+    }
+  }, [cancelActiveGroupResize])
+
+  const handleStartGroupResize = useCallback(
+    (groupId: string, handle: ResizeHandle, event: React.PointerEvent<HTMLElement>) => {
+      if (
+        event.button !== 0 ||
+        editingNodeId !== null ||
+        tool !== 'select' ||
+        spacePanning ||
+        resizeSessionRef.current !== null ||
+        groupDragSessionRef.current !== null
+      ) {
+        return
+      }
+      const currentSnapshot = snapshotRef.current
+      const targetGroup = currentSnapshot.groups.find((group) => group.id === groupId)
+      if (!targetGroup) {
+        return
+      }
+      const startMembers = currentSnapshot.nodes.filter((node) => node.groupId === groupId)
+      if (startMembers.length === 0) {
+        return
+      }
+      const startBounds = computeGroupBounds(targetGroup, currentSnapshot.nodes, heightsRef.current)
+      if (!startBounds) {
+        return
+      }
+
+      event.preventDefault()
+      event.stopPropagation()
+      cancelActiveGroupResize()
+      cancelActiveGroupDrag()
+      setInsertMenu(null)
+      selectGroup(groupId)
+
+      const targetElement = event.currentTarget
+      const pointerId = event.pointerId
+      try {
+        targetElement.setPointerCapture(pointerId)
+      } catch {
+        // Ignora em ambientes sem suporte a pointer capture
+      }
+
+      const startPadding = resolveGroupPadding(targetGroup)
+      const startClientX = event.clientX
+      const startClientY = event.clientY
+
+      const computePreview = (moveEvent: PointerEvent) => {
+        const currentZoom = reactFlow.getViewport().zoom || 1
+        const dx = (moveEvent.clientX - startClientX) / currentZoom
+        const dy = (moveEvent.clientY - startClientY) / currentZoom
+        if (moveEvent.shiftKey) {
+          const scaled = computeProportionalGroupScale({
+            group: targetGroup,
+            members: startMembers,
+            heights: heightsRef.current,
+            startBounds,
+            handle,
+            dx,
+            dy,
+          })
+          return {
+            padding: scaled.padding,
+            members: scaled.members,
+          }
+        }
+        return {
+          padding: computeGroupResizePadding({
+            startPadding,
+            handle,
+            dx,
+            dy,
+          }),
+          members: undefined,
+        }
+      }
+
+      const handlePointerMoveWindow = (moveEvent: PointerEvent) => {
+        const session = groupResizeSessionRef.current
+        if (!session || moveEvent.pointerId !== session.pointerId) {
+          return
+        }
+        const preview = computePreview(moveEvent)
+        setGroupResizePreview({
+          groupId: session.groupId,
+          padding: preview.padding,
+          ...(preview.members ? { members: preview.members } : {}),
+        })
+      }
+
+      const handlePointerUpWindow = (upEvent: PointerEvent) => {
+        const session = groupResizeSessionRef.current
+        if (!session || upEvent.pointerId !== session.pointerId) {
+          return
+        }
+        groupResizeSessionRef.current = null
+        session.cleanup()
+        if (session.targetElement) {
+          try {
+            if (session.targetElement.hasPointerCapture(session.pointerId)) {
+              session.targetElement.releasePointerCapture(session.pointerId)
+            }
+          } catch {
+            // Ignora
+          }
+        }
+
+        const result = computePreview(upEvent)
+        setGroupResizePreview(null)
+
+        try {
+          const prevSnapshot = snapshotRef.current
+          if (result.members) {
+            const nextSnapshot = scaleGroup(prevSnapshot, session.groupId, result.members, result.padding)
+            if (nextSnapshot !== prevSnapshot) {
+              onCommit({
+                ...nextSnapshot,
+                edges: translateRoutes(nextSnapshot.edges, prevSnapshot.nodes, nextSnapshot.nodes),
+              })
+            }
+          } else {
+            const nextSnapshot = resizeGroupFrame(prevSnapshot, session.groupId, result.padding)
+            if (nextSnapshot !== prevSnapshot) {
+              onCommit(nextSnapshot)
+            }
+          }
+        } catch (error) {
+          showNotice(
+            error instanceof Error ? error.message : 'Não foi possível redimensionar o grupo.',
+          )
+        }
+      }
+
+      const handlePointerCancelWindow = (cancelEvent: PointerEvent) => {
+        const session = groupResizeSessionRef.current
+        if (!session || cancelEvent.pointerId !== session.pointerId) {
+          return
+        }
+        cancelActiveGroupResize()
+      }
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', handlePointerMoveWindow)
+        window.removeEventListener('pointerup', handlePointerUpWindow)
+        window.removeEventListener('pointercancel', handlePointerCancelWindow)
+      }
+
+      window.addEventListener('pointermove', handlePointerMoveWindow)
+      window.addEventListener('pointerup', handlePointerUpWindow)
+      window.addEventListener('pointercancel', handlePointerCancelWindow)
+
+      groupResizeSessionRef.current = {
+        groupId,
+        handle,
+        pointerId,
+        targetElement,
+        startClientX,
+        startClientY,
+        startBounds,
+        startPadding,
+        startMembers,
+        cleanup,
+      }
+    },
+    [
+      editingNodeId,
+      tool,
+      spacePanning,
+      cancelActiveGroupResize,
+      cancelActiveGroupDrag,
+      selectGroup,
+      reactFlow,
+      onCommit,
+      showNotice,
+    ],
+  )
+
   const cancelActiveResize = useCallback((): boolean => {
     const session = resizeSessionRef.current
     if (!session) {
@@ -2377,6 +2629,15 @@ function BoardCanvas({
           height: resizePreview.rect.height,
         }
       }
+      if (groupResizePreview?.members && groupResizePreview.members[node.id]) {
+        const scaled = groupResizePreview.members[node.id]
+        return {
+          ...node,
+          position: { x: scaled.x, y: scaled.y },
+          width: scaled.width,
+          height: scaled.height,
+        }
+      }
       if (groupDragPreview && node.groupId === groupDragPreview.groupId) {
         return {
           ...node,
@@ -2390,7 +2651,7 @@ function BoardCanvas({
       return override ? { ...node, position: override } : node
     })
     return draftNode ? [...base, draftNode] : base
-  }, [snapshot.nodes, dragPositions, draftNode, resizePreview, groupDragPreview])
+  }, [snapshot.nodes, dragPositions, draftNode, resizePreview, groupDragPreview, groupResizePreview])
 
   const effectiveHeights = useMemo<Record<string, number>>(() => {
     const next: Record<string, number> = {}
@@ -2523,13 +2784,35 @@ function BoardCanvas({
 
   const flowNodes = useMemo<BoardNode[]>(() => {
     const groupNodes: BoardNode[] = []
-    for (const group of snapshot.groups) {
+    for (const baseGroup of snapshot.groups) {
+      let group = baseGroup
+      if (groupStylePreview && groupStylePreview.groupId === baseGroup.id) {
+        group = { ...group, ...groupStylePreview.patch }
+      }
+      if (groupResizePreview && groupResizePreview.groupId === baseGroup.id) {
+        group = { ...group, padding: groupResizePreview.padding }
+      }
       const bounds = computeGroupBounds(group, allNodesWithDraft, effectiveHeights)
       if (!bounds) {
         continue
       }
       const isSelected = selectedGroupId === group.id
       const isDragging = groupDragPreview?.groupId === group.id
+      const isResizing = groupResizePreview?.groupId === group.id
+      let dropPreview: 'enter' | 'exit' | 'dissolve' | null = null
+      if (groupDropPreview) {
+        if (groupDropPreview.action === 'enter' && groupDropPreview.targetGroupId === group.id) {
+          dropPreview = 'enter'
+        } else if (groupDropPreview.action === 'exit' && groupDropPreview.sourceGroupId === group.id) {
+          dropPreview = groupDropPreview.willDissolve ? 'dissolve' : 'exit'
+        } else if (groupDropPreview.action === 'transfer') {
+          if (groupDropPreview.targetGroupId === group.id) {
+            dropPreview = 'enter'
+          } else if (groupDropPreview.sourceGroupId === group.id) {
+            dropPreview = groupDropPreview.sourceWillDissolve ? 'dissolve' : 'exit'
+          }
+        }
+      }
       groupNodes.push({
         id: toGroupFlowId(group.id),
         type: 'group',
@@ -2549,8 +2832,11 @@ function BoardCanvas({
           height: bounds.height,
           isSelected,
           isDragging,
+          isResizing,
+          dropPreview,
           onSelectGroup: handleSelectGroup,
           onStartGroupDrag: handleStartGroupDrag,
+          onStartGroupResize: handleStartGroupResize,
         },
       })
     }
@@ -2733,6 +3019,10 @@ function BoardCanvas({
     groupDragPreview?.groupId,
     handleSelectGroup,
     handleStartGroupDrag,
+    handleStartGroupResize,
+    groupStylePreview,
+    groupResizePreview,
+    groupDropPreview,
     editingNodeId,
     editingDescriptionState,
     resizePreview?.nodeId,
@@ -3001,14 +3291,55 @@ function BoardCanvas({
           snappedDragPositionsRef.current = snappedMap
           setSnapGuides(snap.guides)
           setDragPositions((prev) => ({ ...prev, ...snappedRecord }))
+
+          if (draggingIds.length === 1) {
+            const singleId = draggingIds[0]
+            const singlePos = snappedRecord[singleId]
+            const mode = getGroupDragMembership(isDemoSnapshot(snapshotRef.current))
+            const resolution = resolveGroupDragMembership({
+              snapshot: snapshotRef.current,
+              nodeId: singleId,
+              position: singlePos,
+              mode,
+              heights: currentHeights,
+            })
+            groupDropPreviewRef.current = resolution
+            setGroupDropPreview(resolution)
+          } else if (groupDropPreviewRef.current !== null) {
+            groupDropPreviewRef.current = null
+            setGroupDropPreview(null)
+          }
           return
         }
       }
       snappedDragPositionsRef.current = null
       setSnapGuides([])
       setDragPositions((prev) => ({ ...prev, ...positionUpdates }))
+
+      const draggingIds = Object.keys(positionUpdates)
+      if (draggingIds.length === 1) {
+        const singleId = draggingIds[0]
+        const singlePos = positionUpdates[singleId]
+        const mode = getGroupDragMembership(isDemoSnapshot(snapshotRef.current))
+        const resolution = resolveGroupDragMembership({
+          snapshot: snapshotRef.current,
+          nodeId: singleId,
+          position: singlePos,
+          mode,
+          heights: heightsRef.current,
+        })
+        groupDropPreviewRef.current = resolution
+        setGroupDropPreview(resolution)
+      } else if (groupDropPreviewRef.current !== null) {
+        groupDropPreviewRef.current = null
+        setGroupDropPreview(null)
+      }
     } else if (changes.some((c) => c.type === 'position' && !c.dragging && !isGroupNodeId(c.id))) {
       setSnapGuides([])
+      if (groupDropPreviewRef.current !== null) {
+        groupDropPreviewRef.current = null
+        setGroupDropPreview(null)
+      }
     }
   }, [tool])
 
@@ -3032,8 +3363,27 @@ function BoardCanvas({
         return node
       })
 
-      if (changed) {
-        onCommit({ ...snapshot, nodes: nextNodes, edges: translateRoutes(snapshot.edges, snapshot.nodes, nextNodes) })
+      let nextSnapshot: CanvasSnapshot | null = changed
+        ? { ...snapshot, nodes: nextNodes, edges: translateRoutes(snapshot.edges, snapshot.nodes, nextNodes) }
+        : null
+
+      if (movedMap.size === 1) {
+        const [[singleId, singlePos]] = Array.from(movedMap.entries())
+        const mode = getGroupDragMembership(isDemoSnapshot(snapshot))
+        const resolution = resolveGroupDragMembership({
+          snapshot: nextSnapshot ?? snapshot,
+          nodeId: singleId,
+          position: singlePos,
+          mode,
+          heights: heightsRef.current,
+        })
+        if (resolution) {
+          nextSnapshot = applyGroupDragMembership(nextSnapshot ?? snapshot, resolution)
+        }
+      }
+
+      if (nextSnapshot) {
+        onCommit(nextSnapshot)
       }
     },
     [snapshot, onCommit],
@@ -3043,6 +3393,8 @@ function BoardCanvas({
     (_event, _node, draggedNodes) => {
       const snappedMap = snappedDragPositionsRef.current
       snappedDragPositionsRef.current = null
+      groupDropPreviewRef.current = null
+      setGroupDropPreview(null)
       setSnapGuides([])
       const movedMap = new Map<string, Position>()
       for (const dragged of draggedNodes) {
@@ -3411,7 +3763,7 @@ function BoardCanvas({
         return
       }
 
-      if (event.key === 'Escape' && (cancelActiveResize() || cancelActiveGroupDrag())) {
+      if (event.key === 'Escape' && (cancelActiveResize() || cancelActiveGroupResize() || cancelActiveGroupDrag())) {
         event.preventDefault()
         event.stopPropagation()
         return
@@ -3658,6 +4010,7 @@ function BoardCanvas({
     }
   }, [
     cancelActiveResize,
+    cancelActiveGroupResize,
     cancelActiveGroupDrag,
     editingNodeId,
     draftNode,
@@ -4280,6 +4633,7 @@ function BoardCanvas({
             onCommit={onCommit}
             onSelectGroup={selectGroup}
             onClear={clearSelection}
+            onPreviewGroupStyle={handlePreviewGroupStyle}
           />
         </div>
       )}

@@ -34,11 +34,13 @@ import {
   getBloomStrength,
   getDefaultEdgeAnchorMode,
   getDefaultEdgePath,
+  getGroupDragMembership,
   getThemePreference,
   setBloomStrength,
   setConfirmDeletion,
   setDefaultEdgeAnchorMode,
   setDefaultEdgePath,
+  setGroupDragMembership,
   setOpenPropertiesOnSelection,
   setReduceMotion,
   setThemePreference,
@@ -47,6 +49,7 @@ import {
   shouldReduceMotion,
   type EdgeAnchorModePreference,
   type EdgePathPreference,
+  type GroupDragMembershipPreference,
   type ThemePreference,
 } from './editorPreferences';
 import '../dashboard/dashboard.css';
@@ -76,6 +79,12 @@ const EDGE_PATH_OPTIONS: ReadonlyArray<{ value: EdgePathPreference; label: strin
 const EDGE_ANCHOR_MODE_OPTIONS: ReadonlyArray<{ value: EdgeAnchorModePreference; label: string }> = [
   { value: 'auto', label: 'Automático' },
   { value: 'fixed', label: 'Fixo' },
+];
+
+const GROUP_DRAG_MEMBERSHIP_OPTIONS: ReadonlyArray<{ value: GroupDragMembershipPreference; label: string }> = [
+  { value: 'manual', label: 'Manual' },
+  { value: 'enter', label: 'Somente entrada' },
+  { value: 'enter-exit', label: 'Entrada e saída' },
 ];
 
 const FOCUSABLE_SELECTOR = [
@@ -130,6 +139,8 @@ export function SettingsDialog({
   const edgePathNoteId = useId();
   const edgeAnchorModeGroupName = useId();
   const edgeAnchorModeNoteId = useId();
+  const groupDragGroupName = useId();
+  const groupDragNoteId = useId();
   const sectionId = useId();
   const checkboxId = useId();
   const noteId = useId();
@@ -165,6 +176,9 @@ export function SettingsDialog({
   );
   const [defaultEdgeAnchorMode, setDefaultEdgeAnchorModeState] = useState<EdgeAnchorModePreference>(() =>
     getDefaultEdgeAnchorMode(demo),
+  );
+  const [groupDragMembership, setGroupDragMembershipState] = useState<GroupDragMembershipPreference>(() =>
+    getGroupDragMembership(demo),
   );
   const [applying, setApplying] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
@@ -630,6 +644,36 @@ export function SettingsDialog({
               </div>
               <p id={edgeAnchorModeNoteId} className="deletion-settings-dialog__note">
                 No modo automático, novas setas ajustam os lados ao mover cartões. Âncoras manuais e internas são preservadas.
+              </p>
+            </fieldset>
+
+            <fieldset className="deletion-settings-dialog__fieldset" aria-describedby={groupDragNoteId}>
+              <legend className="deletion-settings-dialog__legend">Associação a grupos ao arrastar</legend>
+              <div className="deletion-settings-dialog__theme-grid">
+                {GROUP_DRAG_MEMBERSHIP_OPTIONS.map((option) => (
+                  <label
+                    key={option.value}
+                    className="deletion-settings-dialog__theme-option"
+                    data-selected={groupDragMembership === option.value ? 'true' : 'false'}
+                  >
+                    <input
+                      type="radio"
+                      name={groupDragGroupName}
+                      value={option.value}
+                      className="deletion-settings-dialog__theme-radio"
+                      checked={groupDragMembership === option.value}
+                      onChange={() => {
+                        setGroupDragMembershipState(option.value);
+                        setGroupDragMembership(option.value, demo);
+                        setSavedFeedback('Preferência salva.');
+                      }}
+                    />
+                    <span>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+              <p id={groupDragNoteId} className="deletion-settings-dialog__note">
+                Manual altera grupos apenas pelos controles explícitos. Somente entrada adiciona cartões soltos sobre a moldura. Entrada e saída também remove ao arrastar para fora.
               </p>
             </fieldset>
           </section>

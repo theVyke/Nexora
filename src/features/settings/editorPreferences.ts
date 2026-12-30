@@ -26,13 +26,16 @@ type BooleanPreference =
   | 'openPropertiesOnSelection'
   | 'reducedMotion'
   | 'snapEnabled';
-type PreferenceName = BooleanPreference | 'theme' | 'bloomStrength' | 'defaultNodeStyles' | 'defaultEdgePath' | 'defaultEdgeAnchorMode';
+type PreferenceName = BooleanPreference | 'theme' | 'bloomStrength' | 'defaultNodeStyles' | 'defaultEdgePath' | 'defaultEdgeAnchorMode' | 'groupDragMembership';
 
 export type EdgePathPreference = 'bezier' | 'rounded' | 'orthogonal' | 'straight';
 export const DEFAULT_EDGE_PATH: EdgePathPreference = 'bezier';
 
 export type EdgeAnchorModePreference = 'auto' | 'fixed';
 export const DEFAULT_EDGE_ANCHOR_MODE: EdgeAnchorModePreference = 'auto';
+
+export type GroupDragMembershipPreference = 'manual' | 'enter' | 'enter-exit';
+export const DEFAULT_GROUP_DRAG_MEMBERSHIP: GroupDragMembershipPreference = 'manual';
 
 const memoryFallback = new Map<string, string>();
 const appearanceListeners = new Set<() => void>();
@@ -269,6 +272,18 @@ export function getDefaultEdgeAnchorMode(demo = false): EdgeAnchorModePreference
 
 export function setDefaultEdgeAnchorMode(mode: EdgeAnchorModePreference, demo = false): void {
   writeRaw('defaultEdgeAnchorMode', mode, demo);
+}
+
+export function getGroupDragMembership(demo = false): GroupDragMembershipPreference {
+  const raw = readRaw('groupDragMembership', demo);
+  if (raw === 'manual' || raw === 'enter' || raw === 'enter-exit') {
+    return raw;
+  }
+  return DEFAULT_GROUP_DRAG_MEMBERSHIP;
+}
+
+export function setGroupDragMembership(mode: GroupDragMembershipPreference, demo = false): void {
+  writeRaw('groupDragMembership', mode, demo);
 }
 
 export function isDemoPathname(pathname: string): boolean {

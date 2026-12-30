@@ -279,8 +279,15 @@ export type GroupNodeData = {
   height: number
   isSelected: boolean
   isDragging: boolean
+  isResizing?: boolean
+  dropPreview?: 'enter' | 'exit' | 'dissolve' | null
   onSelectGroup: (groupId: string) => void
   onStartGroupDrag: (groupId: string, event: React.PointerEvent<HTMLElement>) => void
+  onStartGroupResize?: (
+    groupId: string,
+    handle: ResizeHandle,
+    event: React.PointerEvent<HTMLElement>,
+  ) => void
 }
 
 export type BoardNode =
@@ -302,12 +309,46 @@ export type BoardEdgeData = {
 
 export type BoardEdge = Edge<BoardEdgeData, 'nexora'>
 
-export function computeGroupBounds(
-  group: GroupRecord,
+export const DEFAULT_GROUP_PADDING = {
+  top: 50,
+  right: 26,
+  bottom: 48,
+  left: 26,
+} as const
+
+export const MIN_GROUP_PADDING = {
+  top: 20,
+  right: 8,
+  bottom: 8,
+  left: 8,
+} as const
+
+export function resolveGroupPadding(group: Pick<GroupRecord, 'padding'>): {
+  top: number
+  right: number
+  bottom: number
+  left: number
+} {
+  if (!group.padding) {
+    return { ...DEFAULT_GROUP_PADDING }
+  }
+  return {
+    top: Math.max(0, group.padding.top),
+    right: Math.max(0, group.padding.right),
+    bottom: Math.max(0, group.padding.bottom),
+    left: Math.max(0, group.padding.left),
+  }
+}
+
+export function computeGroupMemberBounds(
+  groupId: string,
   nodes: NodeRecord[],
   heights: Record<string, number> = {},
+  excludeNodeId?: string,
 ): { x: number; y: number; width: number; height: number } | null {
-  const members = nodes.filter((node) => node.groupId === group.id)
+  const members = nodes.filter(
+    (node) => node.groupId === groupId && (excludeNodeId === undefined || node.id !== excludeNodeId),
+  )
   if (members.length === 0) {
     return null
   }
@@ -324,15 +365,32 @@ export function computeGroupBounds(
     maxY = Math.max(maxY, member.position.y + (heights[member.id] ?? member.height))
   }
 
-  const paddingX = 26
-  const paddingTop = 50
-  const paddingBottom = 48
+  return {
+    x: minX,
+    y: minY,
+    width: maxX - minX,
+    height: maxY - minY,
+  }
+}
+
+export function computeGroupBounds(
+  group: GroupRecord,
+  nodes: NodeRecord[],
+  heights: Record<string, number> = {},
+  excludeNodeId?: string,
+): { x: number; y: number; width: number; height: number } | null {
+  const memberBounds = computeGroupMemberBounds(group.id, nodes, heights, excludeNodeId)
+  if (!memberBounds) {
+    return null
+  }
+
+  const padding = resolveGroupPadding(group)
 
   return {
-    x: minX - paddingX,
-    y: minY - paddingTop,
-    width: maxX - minX + paddingX * 2,
-    height: maxY - minY + paddingTop + paddingBottom,
+    x: memberBounds.x - padding.left,
+    y: memberBounds.y - padding.top,
+    width: memberBounds.width + padding.left + padding.right,
+    height: memberBounds.height + padding.top + padding.bottom,
   }
 }
 

@@ -435,6 +435,24 @@
   margin-top: 2px;
 }
 
+.nexora-group-hint {
+  margin: 0;
+  color: var(--nexora-muted, #ababa7);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.nexora-group-hint kbd {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--nexora-outline, #3a3a39);
+  background-color: var(--nexora-surface, #292929);
+  color: var(--nexora-on-surface, #dcdbdb);
+  font-family: inherit;
+  font-size: 10px;
+}
+
 .nexora-group-divider {
   height: 1px;
   background-color: var(--nexora-outline, #3a3a39);

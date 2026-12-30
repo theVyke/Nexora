@@ -242,12 +242,22 @@ export const nodeSchema = z.discriminatedUnion('type', [
   nodeBaseSchema.extend({ type: z.literal('reference'), data: targetSchema }),
 ])
 
+export const groupPaddingSchema = z.object({
+  top: z.number().finite().min(0),
+  right: z.number().finite().min(0),
+  bottom: z.number().finite().min(0),
+  left: z.number().finite().min(0),
+}).strict()
+
+export type GroupPadding = z.infer<typeof groupPaddingSchema>
+
 export const groupSchema = z.object({
   id,
   canvasId: id,
   name: text,
   color: color.optional(),
   fillOpacity: z.number().min(0).max(1).optional(),
+  padding: groupPaddingSchema.optional(),
   schemaVersion: version,
   createdAt: time,
   updatedAt: time,

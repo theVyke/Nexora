@@ -31,6 +31,10 @@ export type GroupControlsProps = {
   onCommit: (next: CanvasSnapshot) => void
   onSelectGroup: (id: string | null) => void
   onClear: () => void
+  onPreviewGroupStyle?: (
+    groupId: string | null,
+    patch: Partial<Pick<GroupRecord, 'name' | 'color' | 'fillOpacity'>> | null,
+  ) => void
 }
 
 type PendingConfirmation =
@@ -235,6 +239,7 @@ export function GroupControls({
   onCommit,
   onSelectGroup,
   onClear,
+  onPreviewGroupStyle,
 }: GroupControlsProps) {
   const [createOpen, setCreateOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -313,14 +318,36 @@ export function GroupControls({
     selectedGroupedNodes.length === 0
 
   const selectionSignature = `${selectedGroupId ?? ''}|${selectedNodeIds.join(',')}`
+  const editingGroupIdRef = useRef<string | null>(null)
+  const initialEditValuesRef = useRef<{
+    name: string
+    color: string
+    opacityPercent: number
+  } | null>(null)
+  const onPreviewRef = useRef(onPreviewGroupStyle)
+  onPreviewRef.current = onPreviewGroupStyle
 
   useEffect(() => {
+    if (editingGroupIdRef.current) {
+      onPreviewRef.current?.(null, null)
+      editingGroupIdRef.current = null
+      initialEditValuesRef.current = null
+    }
     setCreateOpen(false)
     setEditOpen(false)
     setFormError(null)
     setPendingConfirmation(null)
     setDontAskAgain(false)
   }, [selectionSignature])
+
+  useEffect(() => {
+    return () => {
+      if (editingGroupIdRef.current) {
+        onPreviewRef.current?.(null, null)
+        editingGroupIdRef.current = null
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (createOpen || editOpen) {
@@ -339,6 +366,33 @@ export function GroupControls({
     returnFocusRef.current = null
     if (target && target.isConnected) {
       target.focus()
+    }
+  }
+
+  const emitEditPreview = (
+    groupId: string,
+    nextName: string,
+    nextColor: string,
+    nextOpacityPercent: number,
+  ) => {
+    const patch: Partial<Pick<GroupRecord, 'name' | 'color' | 'fillOpacity'>> = {}
+    const trimmedName = nextName.trim()
+    if (trimmedName.length > 0) {
+      patch.name = trimmedName
+    }
+    const normalizedColor = normalizeHexColor(nextColor)
+    if (normalizedColor) {
+      patch.color = normalizedColor
+    }
+    patch.fillOpacity = clampOpacityPercent(nextOpacityPercent) / 100
+    onPreviewRef.current?.(groupId, patch)
+  }
+
+  const clearEditPreview = () => {
+    if (editingGroupIdRef.current) {
+      editingGroupIdRef.current = null
+      initialEditValuesRef.current = null
+      onPreviewRef.current?.(null, null)
     }
   }
 
@@ -365,15 +419,24 @@ export function GroupControls({
     if (!selectedGroup) {
       return
     }
+    const initialColor = resolveGroupColor(selectedGroup)
+    const initialOpacity = resolveGroupOpacityPercent(selectedGroup)
     returnFocusRef.current = editTriggerRef.current
+    editingGroupIdRef.current = selectedGroup.id
+    initialEditValuesRef.current = {
+      name: selectedGroup.name,
+      color: initialColor,
+      opacityPercent: initialOpacity,
+    }
     setNameDraft(selectedGroup.name)
-    setColorDraft(resolveGroupColor(selectedGroup))
-    setOpacityPercent(resolveGroupOpacityPercent(selectedGroup))
+    setColorDraft(initialColor)
+    setOpacityPercent(initialOpacity)
     setFormError(null)
     setEditOpen(true)
   }
 
   const closeEditPanel = () => {
+    clearEditPreview()
     setEditOpen(false)
     setFormError(null)
     restoreFocus(editTriggerRef.current)
@@ -443,14 +506,28 @@ export function GroupControls({
     }
 
     try {
-      const next = updateGroup(snapshot, selectedGroup.id, {
-        name: trimmedName,
-        color: normalizedColor,
-        fillOpacity: clampOpacityPercent(opacityPercent) / 100,
-      })
+      const initial = initialEditValuesRef.current
+      const patch: Partial<Pick<GroupRecord, 'name' | 'color' | 'fillOpacity'>> = {}
+      if (!initial || trimmedName !== initial.name) {
+        patch.name = trimmedName
+      }
+      if (!initial || normalizedColor !== initial.color) {
+        patch.color = normalizedColor
+      }
+      const clampedOpacity = clampOpacityPercent(opacityPercent)
+      if (!initial || clampedOpacity !== initial.opacityPercent) {
+        patch.fillOpacity = clampedOpacity / 100
+      }
+
+      clearEditPreview()
+      const next = Object.keys(patch).length > 0
+        ? updateGroup(snapshot, selectedGroup.id, patch)
+        : snapshot
       setEditOpen(false)
       setFormError(null)
-      onCommit(next)
+      if (next !== snapshot) {
+        onCommit(next)
+      }
       restoreFocus(editTriggerRef.current)
     } catch (error) {
       setFormError(getErrorMessage(error, 'Não foi possível salvar as alterações do grupo.'))
@@ -459,6 +536,7 @@ export function GroupControls({
 
   const executeUngroup = (group: GroupRecord) => {
     try {
+      clearEditPreview()
       const next = ungroup(snapshot, group.id)
       setEditOpen(false)
       setFormError(null)
@@ -475,6 +553,9 @@ export function GroupControls({
       const next = removeMember(snapshot, node.id)
       const stillExists = next.groups.some((item) => item.id === group.id)
       setFormError(null)
+      if (!stillExists) {
+        clearEditPreview()
+      }
       onCommit(next)
       if (!stillExists) {
         setEditOpen(false)
@@ -602,6 +683,18 @@ export function GroupControls({
         return
       }
       onClear()
+      return
+    }
+    const target = event.target as HTMLElement | null
+    const isEditable =
+      target !== null &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    if (
+      !isEditable &&
+      (event.ctrlKey || event.metaKey) &&
+      (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y')
+    ) {
+      // Permite que Ctrl+Z / Ctrl+Y propaguem ao histórico global do canvas.
       return
     }
     event.stopPropagation()
@@ -815,13 +908,22 @@ export function GroupControls({
                     onNameChange={(value) => {
                       setNameDraft(value)
                       if (formError) setFormError(null)
+                      emitEditPreview(selectedGroup.id, value, colorDraft, opacityPercent)
                     }}
                     onColorChange={(value) => {
                       setColorDraft(value)
                       if (formError) setFormError(null)
+                      emitEditPreview(selectedGroup.id, nameDraft, value, opacityPercent)
                     }}
-                    onOpacityChange={setOpacityPercent}
+                    onOpacityChange={(percent) => {
+                      setOpacityPercent(percent)
+                      emitEditPreview(selectedGroup.id, nameDraft, colorDraft, percent)
+                    }}
                   />
+
+                  <p className="nexora-group-hint">
+                    Arraste as alças da moldura para ajustar a margem. Segure <kbd>Shift</kbd> para redimensionar os cartões proporcionalmente.
+                  </p>
 
                   {formError && (
                     <p className="nexora-group-error" role="alert">
