@@ -29,10 +29,14 @@ import {
   useTextNodeContrast,
 } from '../contrast'
 import {
+  DEFAULT_NODE_BORDER_RADIUS,
+  getMaxBorderRadius,
   hasCustomNodeStyle,
   normalizeHexColor,
   resolveNodeStyle,
+  supportsBorderRadius,
   type ResolvedNodeStyle,
+  type StyleDefaultScope,
 } from '../nodeStyle'
 import {
   computeNumericResize,
@@ -92,6 +96,12 @@ export type NodeInspectorProps = {
   }) => void
   onUpdateStyle: (patch: Partial<NodeStyle>) => void
   onResetStyle: () => void
+  activeDefaultScope?: StyleDefaultScope
+  hasCanvasDefault?: boolean
+  hasProjectDefault?: boolean
+  hasGlobalDefault?: boolean
+  onSetDefaultStyle?: (scope: Exclude<StyleDefaultScope, 'system'>) => void
+  onClearDefaultStyle?: (scope: Exclude<StyleDefaultScope, 'system'>) => void
   onBorderPreviewChange?: (color: string | null) => void
   onStylePreviewChange?: (patch: Partial<NodeStyle> | null) => void
   onClose: () => void
@@ -549,6 +559,12 @@ export function NodeInspector({
   onUpdateImage,
   onUpdateStyle,
   onResetStyle,
+  activeDefaultScope = 'system',
+  hasCanvasDefault = false,
+  hasProjectDefault = false,
+  hasGlobalDefault = false,
+  onSetDefaultStyle,
+  onClearDefaultStyle,
   onBorderPreviewChange,
   onStylePreviewChange,
   onClose,
@@ -563,6 +579,9 @@ export function NodeInspector({
   const widthId = useId()
   const heightId = useId()
   const opacityId = useId()
+  const borderOpacityId = useId()
+  const borderRadiusId = useId()
+  const borderRadiusNumberId = useId()
 
   const imageData =
     record.type === 'image' ? (record.data as ImageNodeDataWithRichCaption) : null
@@ -574,6 +593,10 @@ export function NodeInspector({
   const isProportionalEdit = limits.proportional || (canLockSquare && lockSquare)
   const resolved = resolveNodeStyle(record)
   const opacityPercent = Math.round(resolved.fillOpacity * 100)
+  const borderOpacityPercent = Math.round(resolved.borderOpacity * 100)
+  const canEditBorderRadius = supportsBorderRadius(record)
+  const maxBorderRadius = Math.max(0, Math.floor(getMaxBorderRadius(record.width, record.height)))
+  const committedRadius = Math.min(maxBorderRadius, Math.round(resolved.borderRadius))
   const aspectRatio =
     canLockSquare && lockSquare
       ? 1
@@ -595,6 +618,28 @@ export function NodeInspector({
     key?: string
     cancelled: boolean
   } | null>(null)
+
+  const [borderOpacityDraft, setBorderOpacityDraft] = useState<number | null>(null)
+  const borderOpacityDraftRef = useRef<number | null>(null)
+  const borderOpacityBaselineRef = useRef<number | null>(null)
+  const borderOpacityPointerCleanupRef = useRef<(() => void) | null>(null)
+  const borderOpacityGestureRef = useRef<{
+    source: 'pointer' | 'keyboard'
+    key?: string
+    cancelled: boolean
+  } | null>(null)
+
+  const [radiusDraft, setRadiusDraft] = useState<number | null>(null)
+  const [radiusTextDraft, setRadiusTextDraft] = useState<string>(() => String(committedRadius))
+  const radiusDraftRef = useRef<number | null>(null)
+  const radiusBaselineRef = useRef<number | null>(null)
+  const radiusPointerCleanupRef = useRef<(() => void) | null>(null)
+  const radiusGestureRef = useRef<{
+    source: 'pointer' | 'keyboard'
+    key?: string
+    cancelled: boolean
+  } | null>(null)
+
   const previewPatchRef = useRef<Partial<NodeStyle>>({})
   const onStylePreviewChangeRef = useRef(onStylePreviewChange)
   onStylePreviewChangeRef.current = onStylePreviewChange
@@ -602,7 +647,13 @@ export function NodeInspector({
   onUpdateStyleRef.current = onUpdateStyle
   const committedOpacityRef = useRef(opacityPercent)
   committedOpacityRef.current = opacityPercent
+  const committedBorderOpacityRef = useRef(borderOpacityPercent)
+  committedBorderOpacityRef.current = borderOpacityPercent
+  const committedRadiusRef = useRef(committedRadius)
+  committedRadiusRef.current = committedRadius
   const displayedOpacityPercent = opacityDraft ?? opacityPercent
+  const displayedBorderOpacityPercent = borderOpacityDraft ?? borderOpacityPercent
+  const displayedRadius = radiusDraft ?? committedRadius
 
   const emitStylePreviewField = useCallback(
     <K extends keyof NodeStyle>(key: K, value: NodeStyle[K] | null) => {
@@ -788,18 +839,396 @@ export function NodeInspector({
     commitOpacityDraft()
   }
 
+  const clearBorderOpacityPointerListeners = useCallback(() => {
+    borderOpacityPointerCleanupRef.current?.()
+    borderOpacityPointerCleanupRef.current = null
+  }, [])
+
+  const resetBorderOpacityDraftState = useCallback(() => {
+    borderOpacityDraftRef.current = null
+    borderOpacityBaselineRef.current = null
+    setBorderOpacityDraft(null)
+    if ('borderOpacity' in previewPatchRef.current) {
+      emitStylePreviewField('borderOpacity', null)
+    }
+  }, [emitStylePreviewField])
+
+  const commitBorderOpacityDraft = useCallback(() => {
+    clearBorderOpacityPointerListeners()
+    const gesture = borderOpacityGestureRef.current
+    if (gesture?.cancelled) {
+      borderOpacityGestureRef.current = null
+      resetBorderOpacityDraftState()
+      return
+    }
+    borderOpacityGestureRef.current = null
+    const pending = borderOpacityDraftRef.current
+    if (pending === null) {
+      return
+    }
+    const baseline = borderOpacityBaselineRef.current ?? committedBorderOpacityRef.current
+    borderOpacityDraftRef.current = null
+    borderOpacityBaselineRef.current = null
+    setBorderOpacityDraft(null)
+    emitStylePreviewField('borderOpacity', null)
+    if (pending !== baseline) {
+      onUpdateStyleRef.current({ borderOpacity: pending / 100 })
+    }
+  }, [clearBorderOpacityPointerListeners, emitStylePreviewField, resetBorderOpacityDraftState])
+
+  const cancelBorderOpacityDraft = useCallback(
+    (preserveCancelledGesture = false) => {
+      clearBorderOpacityPointerListeners()
+      if (preserveCancelledGesture && borderOpacityGestureRef.current !== null) {
+        borderOpacityGestureRef.current.cancelled = true
+      } else {
+        borderOpacityGestureRef.current = null
+      }
+      if (borderOpacityDraftRef.current === null && borderOpacityBaselineRef.current === null) {
+        if ('borderOpacity' in previewPatchRef.current) {
+          emitStylePreviewField('borderOpacity', null)
+        }
+        return
+      }
+      resetBorderOpacityDraftState()
+    },
+    [clearBorderOpacityPointerListeners, emitStylePreviewField, resetBorderOpacityDraftState],
+  )
+
+  const handleBorderOpacityPointerDown = () => {
+    clearBorderOpacityPointerListeners()
+    borderOpacityGestureRef.current = { source: 'pointer', cancelled: false }
+    const handlePointerUp = () => commitBorderOpacityDraft()
+    const handlePointerCancel = () => cancelBorderOpacityDraft()
+    window.addEventListener('pointerup', handlePointerUp, { once: true })
+    window.addEventListener('pointercancel', handlePointerCancel, { once: true })
+    borderOpacityPointerCleanupRef.current = () => {
+      window.removeEventListener('pointerup', handlePointerUp)
+      window.removeEventListener('pointercancel', handlePointerCancel)
+    }
+  }
+
+  const handleBorderOpacityRangeChange = (percent: number) => {
+    if (borderOpacityGestureRef.current?.cancelled) {
+      return
+    }
+    const clamped = Math.min(100, Math.max(0, Math.round(percent)))
+    if (borderOpacityBaselineRef.current === null) {
+      borderOpacityBaselineRef.current = committedBorderOpacityRef.current
+    }
+    borderOpacityDraftRef.current = clamped
+    setBorderOpacityDraft(clamped)
+    emitStylePreviewField('borderOpacity', clamped / 100)
+  }
+
+  const handleBorderOpacityKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) {
+      return
+    }
+    if (RANGE_COMMIT_KEYS.has(event.key)) {
+      if (event.repeat && borderOpacityGestureRef.current?.cancelled) {
+        event.preventDefault()
+        return
+      }
+      if (!event.repeat || borderOpacityGestureRef.current === null) {
+        borderOpacityGestureRef.current = {
+          source: 'keyboard',
+          key: event.key,
+          cancelled: false,
+        }
+      }
+      return
+    }
+    if (
+      event.key === 'Escape' &&
+      (borderOpacityDraftRef.current !== null || borderOpacityBaselineRef.current !== null)
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      cancelBorderOpacityDraft(true)
+      return
+    }
+    if (event.key === 'Enter' && borderOpacityDraftRef.current !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+      commitBorderOpacityDraft()
+    }
+  }
+
+  const handleBorderOpacityKeyUp = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!RANGE_COMMIT_KEYS.has(event.key)) {
+      return
+    }
+    const gesture = borderOpacityGestureRef.current
+    if (gesture?.source === 'keyboard') {
+      if (gesture.cancelled) {
+        borderOpacityGestureRef.current = null
+        return
+      }
+      borderOpacityGestureRef.current = null
+    }
+    if (borderOpacityDraftRef.current !== null) {
+      commitBorderOpacityDraft()
+    }
+  }
+
+  const handleBorderOpacityBlur = (event: FocusEvent<HTMLInputElement>) => {
+    if (borderOpacityGestureRef.current?.cancelled) {
+      clearBorderOpacityPointerListeners()
+      borderOpacityGestureRef.current = null
+      resetBorderOpacityDraftState()
+      return
+    }
+    const nextFocus = event.relatedTarget as HTMLElement | null
+    if (nextFocus instanceof HTMLElement && nextFocus.dataset.resetStyle === 'true') {
+      cancelBorderOpacityDraft()
+      return
+    }
+    commitBorderOpacityDraft()
+  }
+
+  const clearRadiusPointerListeners = useCallback(() => {
+    radiusPointerCleanupRef.current?.()
+    radiusPointerCleanupRef.current = null
+  }, [])
+
+  const resetRadiusDraftState = useCallback(() => {
+    radiusDraftRef.current = null
+    radiusBaselineRef.current = null
+    setRadiusDraft(null)
+    setRadiusTextDraft(String(committedRadiusRef.current))
+    if ('borderRadius' in previewPatchRef.current) {
+      emitStylePreviewField('borderRadius', null)
+    }
+  }, [emitStylePreviewField])
+
+  const commitRadiusDraft = useCallback(() => {
+    clearRadiusPointerListeners()
+    const gesture = radiusGestureRef.current
+    if (gesture?.cancelled) {
+      radiusGestureRef.current = null
+      resetRadiusDraftState()
+      return
+    }
+    radiusGestureRef.current = null
+    const pending = radiusDraftRef.current
+    if (pending === null) {
+      return
+    }
+    const baseline = radiusBaselineRef.current ?? committedRadiusRef.current
+    const isCustom = resolved.isBorderRadiusCustom
+    radiusDraftRef.current = null
+    radiusBaselineRef.current = null
+    setRadiusDraft(null)
+    setRadiusTextDraft(String(pending))
+    emitStylePreviewField('borderRadius', null)
+    if (pending !== baseline || !isCustom) {
+      onUpdateStyleRef.current({ borderRadius: pending })
+    }
+  }, [clearRadiusPointerListeners, emitStylePreviewField, resetRadiusDraftState, resolved.isBorderRadiusCustom])
+
+  const cancelRadiusDraft = useCallback(
+    (preserveCancelledGesture = false) => {
+      clearRadiusPointerListeners()
+      if (preserveCancelledGesture && radiusGestureRef.current !== null) {
+        radiusGestureRef.current.cancelled = true
+      } else {
+        radiusGestureRef.current = null
+      }
+      if (radiusDraftRef.current === null && radiusBaselineRef.current === null) {
+        if ('borderRadius' in previewPatchRef.current) {
+          emitStylePreviewField('borderRadius', null)
+        }
+        return
+      }
+      resetRadiusDraftState()
+    },
+    [clearRadiusPointerListeners, emitStylePreviewField, resetRadiusDraftState],
+  )
+
+  const handleRadiusPointerDown = () => {
+    clearRadiusPointerListeners()
+    radiusGestureRef.current = { source: 'pointer', cancelled: false }
+    const handlePointerUp = () => commitRadiusDraft()
+    const handlePointerCancel = () => cancelRadiusDraft()
+    window.addEventListener('pointerup', handlePointerUp, { once: true })
+    window.addEventListener('pointercancel', handlePointerCancel, { once: true })
+    radiusPointerCleanupRef.current = () => {
+      window.removeEventListener('pointerup', handlePointerUp)
+      window.removeEventListener('pointercancel', handlePointerCancel)
+    }
+  }
+
+  const handleRadiusRangeChange = (value: number) => {
+    if (radiusGestureRef.current?.cancelled) {
+      return
+    }
+    const clamped = Math.min(maxBorderRadius, Math.max(0, Math.round(value)))
+    if (radiusBaselineRef.current === null) {
+      radiusBaselineRef.current = committedRadiusRef.current
+    }
+    radiusDraftRef.current = clamped
+    setRadiusDraft(clamped)
+    setRadiusTextDraft(String(clamped))
+    emitStylePreviewField('borderRadius', clamped)
+  }
+
+  const handleRadiusKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) {
+      return
+    }
+    if (RANGE_COMMIT_KEYS.has(event.key)) {
+      if (event.repeat && radiusGestureRef.current?.cancelled) {
+        event.preventDefault()
+        return
+      }
+      if (!event.repeat || radiusGestureRef.current === null) {
+        radiusGestureRef.current = {
+          source: 'keyboard',
+          key: event.key,
+          cancelled: false,
+        }
+      }
+      return
+    }
+    if (
+      event.key === 'Escape' &&
+      (radiusDraftRef.current !== null || radiusBaselineRef.current !== null)
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      cancelRadiusDraft(true)
+      return
+    }
+    if (event.key === 'Enter' && radiusDraftRef.current !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+      commitRadiusDraft()
+    }
+  }
+
+  const handleRadiusKeyUp = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!RANGE_COMMIT_KEYS.has(event.key)) {
+      return
+    }
+    const gesture = radiusGestureRef.current
+    if (gesture?.source === 'keyboard') {
+      if (gesture.cancelled) {
+        radiusGestureRef.current = null
+        return
+      }
+      radiusGestureRef.current = null
+    }
+    if (radiusDraftRef.current !== null) {
+      commitRadiusDraft()
+    }
+  }
+
+  const handleRadiusBlur = (event: FocusEvent<HTMLInputElement>) => {
+    if (radiusGestureRef.current?.cancelled) {
+      clearRadiusPointerListeners()
+      radiusGestureRef.current = null
+      resetRadiusDraftState()
+      return
+    }
+    const nextFocus = event.relatedTarget as HTMLElement | null
+    if (nextFocus instanceof HTMLElement && nextFocus.dataset.resetStyle === 'true') {
+      cancelRadiusDraft()
+      return
+    }
+    commitRadiusDraft()
+  }
+
+  const handleRadiusTextChange = (raw: string) => {
+    setRadiusTextDraft(raw)
+    if (raw.trim().length === 0) {
+      return
+    }
+    const parsed = Number(raw)
+    if (Number.isFinite(parsed)) {
+      const clamped = Math.min(maxBorderRadius, Math.max(0, Math.round(parsed)))
+      if (radiusBaselineRef.current === null) {
+        radiusBaselineRef.current = committedRadiusRef.current
+      }
+      radiusDraftRef.current = clamped
+      setRadiusDraft(clamped)
+      emitStylePreviewField('borderRadius', clamped)
+    }
+  }
+
+  const handleRadiusTextBlur = (event: FocusEvent<HTMLInputElement>) => {
+    const nextFocus = event.relatedTarget as HTMLElement | null
+    if (nextFocus instanceof HTMLElement && nextFocus.dataset.resetStyle === 'true') {
+      cancelRadiusDraft()
+      return
+    }
+    if (radiusTextDraft.trim().length === 0) {
+      cancelRadiusDraft()
+      return
+    }
+    const parsed = Number(radiusTextDraft)
+    if (!Number.isFinite(parsed)) {
+      cancelRadiusDraft()
+      return
+    }
+    const clamped = Math.min(maxBorderRadius, Math.max(0, Math.round(parsed)))
+    radiusDraftRef.current = clamped
+    setRadiusTextDraft(String(clamped))
+    commitRadiusDraft()
+  }
+
+  const handleRadiusTextKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) {
+      return
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      cancelRadiusDraft()
+      return
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      event.stopPropagation()
+      if (radiusTextDraft.trim().length === 0) {
+        cancelRadiusDraft()
+        return
+      }
+      const parsed = Number(radiusTextDraft)
+      if (!Number.isFinite(parsed)) {
+        cancelRadiusDraft()
+        return
+      }
+      const clamped = Math.min(maxBorderRadius, Math.max(0, Math.round(parsed)))
+      radiusDraftRef.current = clamped
+      setRadiusTextDraft(String(clamped))
+      commitRadiusDraft()
+    }
+  }
+
   useEffect(() => {
     setLockSquare(false)
     clearOpacityPointerListeners()
+    clearBorderOpacityPointerListeners()
+    clearRadiusPointerListeners()
     opacityGestureRef.current = null
     opacityDraftRef.current = null
     opacityBaselineRef.current = null
+    borderOpacityGestureRef.current = null
+    borderOpacityDraftRef.current = null
+    borderOpacityBaselineRef.current = null
+    radiusGestureRef.current = null
+    radiusDraftRef.current = null
+    radiusBaselineRef.current = null
     setOpacityDraft(null)
+    setBorderOpacityDraft(null)
+    setRadiusDraft(null)
+    setRadiusTextDraft(String(committedRadiusRef.current))
     if (Object.keys(previewPatchRef.current).length > 0) {
       previewPatchRef.current = {}
       onStylePreviewChangeRef.current?.(null)
     }
-  }, [record.id, clearOpacityPointerListeners])
+  }, [record.id, clearOpacityPointerListeners, clearBorderOpacityPointerListeners, clearRadiusPointerListeners])
 
   useEffect(() => {
     // Mudança externa do valor confirmado cancela o gesto conflitante e
@@ -808,17 +1237,34 @@ export function NodeInspector({
   }, [opacityPercent, cancelOpacityDraft])
 
   useEffect(() => {
+    cancelBorderOpacityDraft(true)
+  }, [borderOpacityPercent, cancelBorderOpacityDraft])
+
+  useEffect(() => {
+    cancelRadiusDraft(true)
+    setRadiusTextDraft(String(committedRadius))
+  }, [committedRadius, cancelRadiusDraft])
+
+  useEffect(() => {
     return () => {
       clearOpacityPointerListeners()
+      clearBorderOpacityPointerListeners()
+      clearRadiusPointerListeners()
       opacityGestureRef.current = null
       opacityDraftRef.current = null
       opacityBaselineRef.current = null
+      borderOpacityGestureRef.current = null
+      borderOpacityDraftRef.current = null
+      borderOpacityBaselineRef.current = null
+      radiusGestureRef.current = null
+      radiusDraftRef.current = null
+      radiusBaselineRef.current = null
       if (Object.keys(previewPatchRef.current).length > 0) {
         previewPatchRef.current = {}
         onStylePreviewChangeRef.current?.(null)
       }
     }
-  }, [clearOpacityPointerListeners])
+  }, [clearOpacityPointerListeners, clearBorderOpacityPointerListeners, clearRadiusPointerListeners])
 
   useEffect(() => {
     setTitleDraft(record.data.title)
@@ -947,6 +1393,17 @@ export function NodeInspector({
     cancelOpacityDraft()
     const clamped = Math.min(100, Math.max(0, Math.round(preset)))
     onUpdateStyle({ fillOpacity: clamped / 100 })
+  }
+
+  const handleBorderOpacityPresetClick = (preset: number) => {
+    cancelBorderOpacityDraft()
+    const clamped = Math.min(100, Math.max(0, Math.round(preset)))
+    onUpdateStyle({ borderOpacity: clamped / 100 })
+  }
+
+  const handleResetBorderRadius = () => {
+    cancelRadiusDraft()
+    onUpdateStyle({ borderRadius: undefined })
   }
 
   return (
@@ -1244,6 +1701,108 @@ export function NodeInspector({
         </div>
       </div>
 
+      <div className="nx-node-inspector-field">
+        <div className="nx-node-inspector-opacity-head">
+          <label htmlFor={borderOpacityId} className="nx-node-inspector-label">
+            Opacidade do contorno
+          </label>
+          <output aria-hidden="true" className="nx-node-inspector-opacity-value">
+            {displayedBorderOpacityPercent}%
+          </output>
+        </div>
+        <input
+          id={borderOpacityId}
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          className="nx-node-inspector-range"
+          value={displayedBorderOpacityPercent}
+          aria-valuetext={`${displayedBorderOpacityPercent}%`}
+          onPointerDown={handleBorderOpacityPointerDown}
+          onChange={(event) => handleBorderOpacityRangeChange(Number(event.target.value))}
+          onPointerUp={commitBorderOpacityDraft}
+          onKeyDown={handleBorderOpacityKeyDown}
+          onKeyUp={handleBorderOpacityKeyUp}
+          onBlur={handleBorderOpacityBlur}
+        />
+        <div
+          className="nx-node-inspector-presets"
+          role="group"
+          aria-label="Atalhos de opacidade do contorno"
+        >
+          {OPACITY_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className="nx-node-inspector-preset-btn"
+              aria-pressed={displayedBorderOpacityPercent === preset}
+              onClick={() => handleBorderOpacityPresetClick(preset)}
+            >
+              {preset}%
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {canEditBorderRadius && (
+        <div className="nx-node-inspector-field">
+          <div className="nx-node-inspector-opacity-head">
+            <label htmlFor={borderRadiusId} className="nx-node-inspector-label">
+              Raio dos cantos
+            </label>
+            <div className="nx-node-inspector-radius-meta">
+              {resolved.isBorderRadiusCustom && (
+                <button
+                  type="button"
+                  className="nx-node-inspector-auto-btn"
+                  aria-label="Restaurar raio padrão"
+                  title={`Voltar para o padrão (${DEFAULT_NODE_BORDER_RADIUS} px)`}
+                  onClick={handleResetBorderRadius}
+                >
+                  Padrão
+                </button>
+              )}
+              <output aria-hidden="true" className="nx-node-inspector-opacity-value">
+                {displayedRadius} px
+              </output>
+            </div>
+          </div>
+          <div className="nx-node-inspector-radius-row">
+            <input
+              id={borderRadiusId}
+              type="range"
+              min={0}
+              max={maxBorderRadius}
+              step={1}
+              className="nx-node-inspector-range"
+              value={Math.min(maxBorderRadius, displayedRadius)}
+              aria-valuetext={`${displayedRadius} px`}
+              onPointerDown={handleRadiusPointerDown}
+              onChange={(event) => handleRadiusRangeChange(Number(event.target.value))}
+              onPointerUp={commitRadiusDraft}
+              onKeyDown={handleRadiusKeyDown}
+              onKeyUp={handleRadiusKeyUp}
+              onBlur={handleRadiusBlur}
+            />
+            <input
+              id={borderRadiusNumberId}
+              type="number"
+              min={0}
+              max={maxBorderRadius}
+              step={1}
+              inputMode="numeric"
+              aria-label="Valor numérico do raio dos cantos"
+              className="nx-node-inspector-input nx-node-inspector-number nx-node-inspector-radius-input"
+              value={radiusTextDraft}
+              onChange={(event) => handleRadiusTextChange(event.target.value)}
+              onBlur={handleRadiusTextBlur}
+              onKeyDown={handleRadiusTextKeyDown}
+            />
+          </div>
+        </div>
+      )}
+
       <div className="nx-node-inspector-divider" role="separator" />
 
       <button
@@ -1253,6 +1812,8 @@ export function NodeInspector({
         disabled={!canReset}
         onClick={() => {
           cancelOpacityDraft()
+          cancelBorderOpacityDraft()
+          cancelRadiusDraft()
           previewPatchRef.current = {}
           onStylePreviewChangeRef.current?.(null)
           onResetStyle()
@@ -1261,6 +1822,85 @@ export function NodeInspector({
         <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
         <span>Restaurar padrão</span>
       </button>
+
+      {onSetDefaultStyle && (
+        <>
+          <div className="nx-node-inspector-divider" role="separator" />
+          <section className="nx-node-inspector-defaults" aria-label="Estilo padrão deste tipo">
+            <div className="nx-node-inspector-defaults-meta">
+              Padrão ativo:{' '}
+              <strong>
+                {activeDefaultScope === 'canvas'
+                  ? 'Canvas'
+                  : activeDefaultScope === 'project'
+                    ? 'Projeto'
+                    : activeDefaultScope === 'global'
+                      ? 'Global'
+                      : 'Sistema'}
+              </strong>
+            </div>
+            <div className="nx-node-inspector-defaults-grid">
+              <div className="nx-node-inspector-defaults-row">
+                <button
+                  type="button"
+                  className="nx-node-inspector-defaults-btn"
+                  onClick={() => onSetDefaultStyle('canvas')}
+                >
+                  Definir padrão (canvas)
+                </button>
+                {hasCanvasDefault && onClearDefaultStyle && (
+                  <button
+                    type="button"
+                    className="nx-node-inspector-defaults-clear"
+                    aria-label="Remover padrão do canvas"
+                    onClick={() => onClearDefaultStyle('canvas')}
+                  >
+                    Remover
+                  </button>
+                )}
+              </div>
+              <div className="nx-node-inspector-defaults-row">
+                <button
+                  type="button"
+                  className="nx-node-inspector-defaults-btn"
+                  onClick={() => onSetDefaultStyle('project')}
+                >
+                  Definir padrão (projeto)
+                </button>
+                {hasProjectDefault && onClearDefaultStyle && (
+                  <button
+                    type="button"
+                    className="nx-node-inspector-defaults-clear"
+                    aria-label="Remover padrão do projeto"
+                    onClick={() => onClearDefaultStyle('project')}
+                  >
+                    Remover
+                  </button>
+                )}
+              </div>
+              <div className="nx-node-inspector-defaults-row">
+                <button
+                  type="button"
+                  className="nx-node-inspector-defaults-btn"
+                  onClick={() => onSetDefaultStyle('global')}
+                >
+                  Definir padrão (global)
+                </button>
+                {hasGlobalDefault && onClearDefaultStyle && (
+                  <button
+                    type="button"
+                    className="nx-node-inspector-defaults-clear"
+                    aria-label="Remover padrão global"
+                    onClick={() => onClearDefaultStyle('global')}
+                  >
+                    Remover
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        </>
+      )}
     </aside>
   )
 }

@@ -10,6 +10,7 @@ import {
   canvasSnapshotSchema,
   canvasTagIdsSchema,
   nodeSchema,
+  nodeStyleDefaultsMapSchema,
   positionSchema,
   viewportSchema,
   workspaceSchema,
@@ -19,6 +20,7 @@ import {
   type EdgeRecord,
   type GroupRecord,
   type NodeRecord,
+  type NodeStyleDefaultsMap,
   type Position,
   type ReferenceCard,
   type SubcanvasCard,
@@ -552,6 +554,27 @@ export class DexieRepository implements DataRepository {
       if (canvasesToUpdate.length > 0) {
         await canvases.bulkPut(canvasesToUpdate)
       }
+    })
+  }
+
+  async saveWorkspaceDefaultStyles(
+    workspaceId: string,
+    defaultStyles: NodeStyleDefaultsMap | undefined,
+  ) {
+    const validated =
+      defaultStyles !== undefined
+        ? nodeStyleDefaultsMapSchema.parse(defaultStyles)
+        : undefined
+    const hasEntries = validated !== undefined && Object.keys(validated).length > 0
+    await this.database.transaction('rw', this.database.workspaces, async () => {
+      const workspace = await this.requireWorkspace(workspaceId)
+      const { defaultStyles: _prev, ...rest } = workspace
+      const updatedWorkspace = workspaceSchema.parse({
+        ...rest,
+        ...(hasEntries ? { defaultStyles: validated } : {}),
+        updatedAt: Date.now(),
+      })
+      await this.database.workspaces.put(updatedWorkspace)
     })
   }
 

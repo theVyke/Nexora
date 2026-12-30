@@ -20,7 +20,7 @@ A especificação rege escopo e arquitetura. Embora o guia inicial descreva prot
 | B3 | NX-10, NX-17 | B1 | Entrada de imagens no cursor, cascata, confirmação e descrição acessível. |
 | B4 | NX-24, NX-28, NX-02, NX-05 | B1, B2 | Estilo por tipo e escopo, contorno, raio, pincel, lote de cartões e setas. |
 | B5 | NX-03, NX-22 | B2 | Atração por proximidade, guias e comandos de camadas. |
-| B6 | NX-06, NX-07, NX-26, NX-27 parcial | B4, B5 | Ancoragem, sobreposição, desvio, padrão Bézier e acabamento desenhado só para setas. |
+| B6 | NX-06, NX-07, NX-26, NX-27 parcial, complemento NX-05 | B4, B5 | Ancoragem, sobreposição, desvio, padrão Bézier e acabamento desenhado só para setas. Incluir opacidade do traço e tipografia do rótulo na edição individual e em lote, com valores legados preservados. |
 | B7 | NX-14, NX-25, NX-29 | B1, B5 | Moldura ao vivo, escala alternativa e associação configurável. |
 | B8 | NX-18, NX-19, NX-15 | B1, B3 | Vínculos entre cartões, menções e tarefas. Validar primeiro os destinos por ID. |
 | B9 | NX-16 | B6, B7, B8 | Estender setas, vínculos e menções aos grupos sem criar reciprocidade. |
@@ -41,7 +41,8 @@ A especificação rege escopo e arquitetura. Embora o guia inicial descreva prot
 | B1 | Validado | 7630508 | Antigravity / DeepSeek / Codex | NX-13 entregue. TypeScript, 341 testes Vitest e 6 Playwright passaram. A revisão independente levou a testes de eventos tardios de mouse e teclado quando a opacidade muda durante o gesto. Seletor de cor nativo com confirmação no app. Checagem manual da janela nativa do Edge fica na matriz V. Próxima ação: B2. |
 | B2 | Validado | 69d4557 | Antigravity / Codex | NX-01, NX-04 e NX-21 entregues. Altura manual em nota só com título, fonte inteira de 10–100 px e rascunho textual dos percentuais. TypeScript, 346 testes Vitest e 15 Playwright passaram. Conferência visual em zoom de 250% e quebra de título em 100 px ficam na matriz V. Próxima ação: B3. |
 | B3 | Validado | cc20ef2 | Antigravity / Codex | NX-10 e NX-17 entregues. Importação por colagem/arraste, confirmação de lote e descrição direta. Corrigido Esc durante a transição de foco do Editor. TypeScript, 356 Vitest, 8 Playwright direcionados e 15 repetições Playwright adicionais passaram. Clipboard real do Explorer, ShareX e web fica na matriz V, condicionado aos dados que o navegador fornece. Próxima ação: B4. |
-| B4 a B9 e V | Não iniciados | A conferir | A atribuir | Abrir uma linha por pacote ao iniciar. |
+| B4 | Validado com complemento previsto em B6 | edd3ad9 | Antigravity / Codex | NX-24, NX-28, NX-02 e edição coletiva entregues. TypeScript, 377 Vitest, 4 cenários de estilo no Edge e restauração de backup passaram. Opacidade da seta e tipografia do rótulo em lote ficam em B6, junto da extensão do modelo de conexões. Próxima ação: B5. |
+| B5 a B9 e V | Não iniciados | A conferir | A atribuir | Abrir uma linha por pacote ao iniciar. |
 
 ### Modelo de tarefa para copiar
 

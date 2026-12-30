@@ -267,6 +267,8 @@ describe('M04 — Prévia real do contorno', () => {
       titleStyle: undefined,
       bodyStyle: undefined,
       fillOpacityPercent: 100,
+      borderOpacityPercent: 100,
+      borderRadius: 6,
       isBorderPreview: true,
     })
   })
@@ -667,7 +669,8 @@ describe('NX-13 — Prévia, confirmação e cancelamento em cores e opacidade d
     expect(onUpdateStyle).toHaveBeenLastCalledWith({ fillOpacity: 0.48 })
 
     // Atalho de opacidade (clique direto) -> 1 commit
-    fireEvent.click(screen.getByRole('button', { name: '0%' }))
+    const fillPresets = screen.getByRole('group', { name: 'Atalhos de opacidade' })
+    fireEvent.click(within(fillPresets).getByRole('button', { name: '0%' }))
     expect(onUpdateStyle).toHaveBeenCalledTimes(3)
     expect(onUpdateStyle).toHaveBeenLastCalledWith({ fillOpacity: 0 })
   })

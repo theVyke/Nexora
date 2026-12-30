@@ -654,6 +654,21 @@ function WorkspaceCanvasSession({
             onSelect={handleBoardSelect}
             subcanvasNames={Object.fromEntries(canvases.map((canvas) => [canvas.id, canvas.name]))}
             onDeleteSubcanvas={handleDeleteSubcanvasFromBoard}
+            projectDefaultStyles={workspace.defaultStyles}
+            onSaveProjectDefaultStyle={async (nodeType, preset) => {
+              await flush();
+              const nextDefaults = { ...(workspace.defaultStyles ?? {}) }
+              if (preset === null) {
+                delete nextDefaults[nodeType]
+              } else {
+                nextDefaults[nodeType] = preset
+              }
+              await repository.saveWorkspaceDefaultStyles?.(
+                workspace.id,
+                Object.keys(nextDefaults).length > 0 ? nextDefaults : undefined,
+              )
+              await onReloadSession({ remount: false })
+            }}
           />
         </ImageRepositoryContext.Provider>
       </div>

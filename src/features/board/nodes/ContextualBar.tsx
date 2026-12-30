@@ -1,11 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   ArrowUpRight,
+  ClipboardPaste,
   Copy,
   Crop,
   Eye,
   EyeOff,
   Maximize2,
+  Paintbrush,
+  Palette,
   Pencil,
   Pin,
   Scaling,
@@ -164,6 +167,53 @@ export function ContextualBar({
     </button>
   )
 
+  const canPasteStyle = Boolean(callbacks.hasCopiedStyle)
+  const styleMatchesType =
+    !callbacks.copiedStyleType || callbacks.copiedStyleType === record.type
+  const styleActionButtons = (
+    <>
+      {callbacks.onCopyNodeStyle && (
+        <button
+          type="button"
+          className="nexora-context-btn"
+          aria-label="Copiar estilo"
+          title="Copiar estilo"
+          onClick={() => callbacks.onCopyNodeStyle?.(record.id)}
+        >
+          <Palette size={17} strokeWidth={1.5} />
+        </button>
+      )}
+      {canPasteStyle && callbacks.onPasteNodeStyle && (
+        <button
+          type="button"
+          className="nexora-context-btn"
+          aria-label="Colar estilo"
+          title={
+            styleMatchesType
+              ? 'Colar estilo'
+              : 'Colar estilo (disponível apenas para cartões do mesmo tipo)'
+          }
+          onClick={() => callbacks.onPasteNodeStyle?.(record.id)}
+        >
+          <ClipboardPaste size={17} strokeWidth={1.5} />
+        </button>
+      )}
+      {callbacks.onToggleStyleBrush && (
+        <button
+          type="button"
+          className="nexora-context-btn"
+          data-active={callbacks.styleBrushActive ? 'true' : 'false'}
+          aria-label="Pincel de estilo"
+          aria-pressed={Boolean(callbacks.styleBrushActive)}
+          title="Pincel de estilo (clique em outro cartão do mesmo tipo)"
+          onClick={() => callbacks.onToggleStyleBrush?.(record.id)}
+        >
+          <Paintbrush size={17} strokeWidth={1.5} />
+        </button>
+      )}
+    </>
+  )
+
   return (
     <div
       role="toolbar"
@@ -238,6 +288,7 @@ export function ContextualBar({
             <Copy size={17} strokeWidth={1.5} />
           </button>
           {propertiesButton}
+          {styleActionButtons}
           <button
             type="button"
             className="nexora-context-btn"
@@ -289,6 +340,7 @@ export function ContextualBar({
           </button>
           {resizeButton}
           {propertiesButton}
+          {styleActionButtons}
           <button
             type="button"
             className="nexora-context-btn"
@@ -334,6 +386,7 @@ export function ContextualBar({
           </button>
           {resizeButton}
           {propertiesButton}
+          {styleActionButtons}
           <button
             type="button"
             className="nexora-context-btn"
@@ -379,6 +432,7 @@ export function ContextualBar({
           </button>
           {resizeButton}
           {propertiesButton}
+          {styleActionButtons}
           <button
             type="button"
             className="nexora-context-btn"
@@ -415,6 +469,7 @@ export function ContextualBar({
           </button>
           {resizeButton}
           {propertiesButton}
+          {styleActionButtons}
           <button
             type="button"
             className="nexora-context-btn"

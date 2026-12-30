@@ -4,6 +4,9 @@ import type {
   EdgeRecord,
   GroupRecord,
   NodeRecord,
+  NodeStyleDefaultsMap,
+  NodeStylePreset,
+  NodeTypeKey,
   Position,
   RichText,
   TextAlignment,
@@ -34,6 +37,11 @@ export type BoardProps = {
   onSelect: (id: string | null) => void
   subcanvasNames: Record<string, string>
   onDeleteSubcanvas: (canvasId: string) => Promise<void>
+  projectDefaultStyles?: NodeStyleDefaultsMap | undefined
+  onSaveProjectDefaultStyle?: (
+    nodeType: NodeTypeKey,
+    preset: NodeStylePreset | null,
+  ) => Promise<void> | void
 }
 
 export type BoardEdgeStyle = {
@@ -198,9 +206,15 @@ export type NodeInteractionCallbacks = {
   resizingNodeId: string | null
   resizingHandle: ResizeHandle | null
   propertiesOpenNodeId: string | null
+  hasCopiedStyle?: boolean
+  copiedStyleType?: NodeRecord['type'] | null
+  styleBrushActive?: boolean
   borderPreviewNodeId?: string | null
   borderPreviewColor?: string | null
   onStartEdit: (nodeId: string) => void
+  onCopyNodeStyle?: (nodeId: string) => void
+  onPasteNodeStyle?: (nodeId: string) => void
+  onToggleStyleBrush?: (nodeId: string) => void
   onAddDescription?: (nodeId: string) => void
   onToggleDescriptionCollapsed?: (nodeId: string) => void
   onConfirmEdit: (nodeId: string, title: string, content: JSONContent, titleAlignment?: TextAlignment, titleMarks?: TitleMark[], typography?: import('../../core/domain/noteFonts').CardTypography) => void

@@ -1,6 +1,7 @@
 import type {
   CanvasRecord,
   CanvasSnapshot,
+  NodeStyleDefaultsMap,
   Position,
   ReferenceCard,
   SubcanvasCard,
@@ -31,6 +32,10 @@ export interface DataRepository {
     tags: NonNullable<WorkspaceRecord['tags']>,
     canvasId: string,
     tagIds: string[],
+  ): Promise<void>
+  saveWorkspaceDefaultStyles?(
+    workspaceId: string,
+    defaultStyles: NodeStyleDefaultsMap | undefined,
   ): Promise<void>
   createSubcanvas(parentId: string, name: string, position: Position): Promise<{
     canvas: CanvasRecord

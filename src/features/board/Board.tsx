@@ -49,6 +49,7 @@ import { ConfirmDeleteSubcanvasDialog } from './overlays/ConfirmDeleteSubcanvasD
 import { ConfirmImageBatchDialog, RemoteImageErrorDialog } from './overlays/ImageImportDialogs'
 import { InsertMenu, type InsertMenuAction } from './overlays/InsertMenu'
 import { NodeInspector } from './overlays/NodeInspector'
+import { EdgeBatchStylePanel, NodeBatchStylePanel } from './overlays/BatchStylePanel'
 import { ResizeDimensions } from './overlays/ResizeDimensions'
 import {
   canDeleteNode,
@@ -62,12 +63,27 @@ import {
   setConfirmDeletion,
   shouldConfirmDeletion,
   shouldOpenPropertiesOnSelection,
+  getGlobalDefaultStyles,
+  setGlobalDefaultStyle,
 } from '../settings/editorPreferences'
 import {
+  applyEdgeStyleBatch,
+  applyExtractedNodeStyle,
+  applyNodeStyleBatch,
+  applyPresetToNewNode,
   areNodeStylesEqual,
+  extractNodeStyle,
+  isHomogeneousNodeSelection,
   normalizeNodeStyle,
+  resolveScopedDefaultStyle,
   supportsNodeProperties,
+  toNodeStylePreset,
+  type EdgeStyleBatchPatch,
+  type ExtractedNodeStyle,
+  type NodeStyleBatchPatch,
+  type StyleDefaultScope,
 } from './nodeStyle'
+import { setCopiedNodeStyle, useCopiedNodeStyle } from './styleClipboard'
 import {
   EXPANDED_NOTE_DEFAULT_HEIGHT,
   TITLE_ONLY_DEFAULT_HEIGHT,
@@ -177,6 +193,8 @@ function BoardCanvas({
   onSelect,
   subcanvasNames,
   onDeleteSubcanvas,
+  projectDefaultStyles,
+  onSaveProjectDefaultStyle,
 }: BoardProps) {
   const reactFlow = useReactFlow<BoardNode, BoardEdgeType>()
   const updateNodeInternals = useUpdateNodeInternals()
@@ -221,6 +239,11 @@ function BoardCanvas({
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(() =>
     initialSelection && snapshot.edges.some((e) => e.id === initialSelection) ? initialSelection : null,
   )
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>(() =>
+    initialSelection && snapshot.edges.some((e) => e.id === initialSelection) ? [initialSelection] : [],
+  )
+  const copiedNodeStyle = useCopiedNodeStyle()
+  const [styleBrush, setStyleBrush] = useState<ExtractedNodeStyle | null>(null)
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(() =>
     initialSelection && snapshot.groups.some((g) => g.id === initialSelection)
       ? initialSelection
@@ -375,6 +398,10 @@ function BoardCanvas({
     setSelectedEdgeId((prev) =>
       prev && snapshot.edges.some((e) => e.id === prev) ? prev : null,
     )
+    setSelectedEdgeIds((prev) => {
+      const next = prev.filter((id) => snapshot.edges.some((e) => e.id === id))
+      return next.length === prev.length ? prev : next
+    })
     setSelectedGroupId((prev) =>
       prev && snapshot.groups.some((g) => g.id === prev) ? prev : null,
     )
@@ -393,6 +420,7 @@ function BoardCanvas({
     (nodeId: string | null) => {
       setSelectedNodeIds(nodeId ? [nodeId] : [])
       setSelectedEdgeId(null)
+      setSelectedEdgeIds([])
       setSelectedGroupId(null)
       onSelect(nodeId)
     },
@@ -403,6 +431,7 @@ function BoardCanvas({
     (edgeId: string | null) => {
       setSelectedNodeIds([])
       setSelectedEdgeId(edgeId)
+      setSelectedEdgeIds(edgeId ? [edgeId] : [])
       setSelectedGroupId(null)
       onSelect(edgeId)
     },
@@ -413,6 +442,7 @@ function BoardCanvas({
     (groupId: string | null) => {
       setSelectedNodeIds([])
       setSelectedEdgeId(null)
+      setSelectedEdgeIds([])
       setPropertiesOpen(false)
       setSelectedGroupId(groupId)
       onSelect(groupId)
@@ -423,6 +453,7 @@ function BoardCanvas({
   const clearSelection = useCallback(() => {
     setSelectedNodeIds([])
     setSelectedEdgeId(null)
+    setSelectedEdgeIds([])
     setSelectedGroupId(null)
     setPropertiesOpen(false)
     setRevealedSearchMatch(null)
@@ -470,6 +501,12 @@ function BoardCanvas({
     onCommit,
     onInserted: handleImageInserted,
     onError: handleImageError,
+    resolveImagePreset: () =>
+      resolveScopedDefaultStyle('image', {
+        canvasDefaults: snapshotRef.current.canvas.defaultStyles,
+        projectDefaults: projectDefaultStyles,
+        globalDefaults: getGlobalDefaultStyles(isDemoSnapshot(snapshotRef.current)),
+      }).preset,
   })
 
   const getViewportCenterFlow = useCallback((): Position => {
@@ -488,24 +525,31 @@ function BoardCanvas({
       const now = Date.now()
       const id = createId('nota')
       const nextDraft: TextNodeRecord = withTextDescriptionState(
-        {
-          id,
-          canvasId: snapshot.canvas.id,
-          type: 'text',
-          position: { x: Math.round(point.x), y: Math.round(point.y) },
-          width: DRAFT_NOTE_WIDTH,
-          height: TITLE_ONLY_DEFAULT_HEIGHT,
-          style: { fillOpacity: 1 },
-          zIndex: 0,
-          schemaVersion: 1,
-          createdAt: now,
-          updatedAt: now,
-          data: {
-            title: '',
-            content: richTextDocument(''),
-            presentation: 'note',
+        applyPresetToNewNode(
+          {
+            id,
+            canvasId: snapshot.canvas.id,
+            type: 'text',
+            position: { x: Math.round(point.x), y: Math.round(point.y) },
+            width: DRAFT_NOTE_WIDTH,
+            height: TITLE_ONLY_DEFAULT_HEIGHT,
+            style: { fillOpacity: 1 },
+            zIndex: 0,
+            schemaVersion: 1,
+            createdAt: now,
+            updatedAt: now,
+            data: {
+              title: '',
+              content: richTextDocument(''),
+              presentation: 'note',
+            },
           },
-        },
+          resolveScopedDefaultStyle('text', {
+            canvasDefaults: snapshotRef.current.canvas.defaultStyles,
+            projectDefaults: projectDefaultStyles,
+            globalDefaults: getGlobalDefaultStyles(isDemoSnapshot(snapshotRef.current)),
+          }).preset,
+        ),
         'absent',
       )
       setDraftNode(nextDraft)
@@ -517,14 +561,14 @@ function BoardCanvas({
       setConnectState(null)
       selectSingleNode(id)
     },
-    [snapshot.canvas.id, selectSingleNode],
+    [snapshot.canvas.id, snapshot.canvas.defaultStyles, projectDefaultStyles, selectSingleNode],
   )
 
   const handleCreateShape = useCallback(
     (kind: ShapeKind, rect: ShapeRect) => {
       const now = Date.now()
       const id = createId('forma')
-      const nextShape: ShapeNodeRecord = {
+      const baseShape: ShapeNodeRecord = {
         id,
         canvasId: snapshot.canvas.id,
         type: 'shape',
@@ -540,6 +584,14 @@ function BoardCanvas({
           title: '',
         },
       }
+      const nextShape = applyPresetToNewNode(
+        baseShape,
+        resolveScopedDefaultStyle('shape', {
+          canvasDefaults: snapshotRef.current.canvas.defaultStyles,
+          projectDefaults: projectDefaultStyles,
+          globalDefaults: getGlobalDefaultStyles(isDemoSnapshot(snapshotRef.current)),
+        }).preset,
+      )
       setTool('select')
       setConnectState(null)
       setInsertMenu(null)
@@ -551,7 +603,7 @@ function BoardCanvas({
       selectSingleNode(id)
       boardRef.current?.focus()
     },
-    [snapshot, onCommit, selectSingleNode],
+    [snapshot, projectDefaultStyles, onCommit, selectSingleNode],
   )
 
   const handleCancelShape = useCallback(() => {
@@ -1835,6 +1887,151 @@ function BoardCanvas({
     [onCommit],
   )
 
+  const handleCopyNodeStyle = useCallback(
+    (nodeId: string) => {
+      const target = snapshotRef.current.nodes.find((n) => n.id === nodeId)
+      if (!target) return
+      const extracted = extractNodeStyle(target)
+      setCopiedNodeStyle(extracted)
+      showNotice('Estilo copiado. Selecione um cartão do mesmo tipo para colar.')
+    },
+    [showNotice],
+  )
+
+  const handlePasteNodeStyle = useCallback(
+    (nodeId: string) => {
+      if (!copiedNodeStyle) return
+      const currentSnapshot = snapshotRef.current
+      const target = currentSnapshot.nodes.find((n) => n.id === nodeId)
+      if (!target) return
+      const applied = applyExtractedNodeStyle(target, copiedNodeStyle, { now: Date.now() })
+      if (applied === null) {
+        showNotice('O estilo copiado só pode ser aplicado a cartões do mesmo tipo.')
+        return
+      }
+      if (applied === target) {
+        showNotice('O cartão já usa esse estilo.')
+        return
+      }
+      onCommit({
+        ...currentSnapshot,
+        nodes: currentSnapshot.nodes.map((node) => (node.id === nodeId ? applied : node)),
+      })
+      showNotice('Estilo aplicado preservando conteúdo e vínculos.')
+    },
+    [copiedNodeStyle, onCommit, showNotice],
+  )
+
+  const handleToggleStyleBrush = useCallback(
+    (nodeId: string) => {
+      if (styleBrush !== null) {
+        setStyleBrush(null)
+        showNotice('Pincel de estilo desativado.')
+        return
+      }
+      const target = snapshotRef.current.nodes.find((n) => n.id === nodeId)
+      if (!target) return
+      const extracted = extractNodeStyle(target)
+      setStyleBrush(extracted)
+      setCopiedNodeStyle(extracted)
+      setPropertiesOpen(false)
+      showNotice('Pincel ativo. Clique em outro cartão do mesmo tipo para aplicar.')
+    },
+    [styleBrush, showNotice],
+  )
+
+  const handleBatchNodeStyle = useCallback(
+    (patch: NodeStyleBatchPatch) => {
+      const currentSnapshot = snapshotRef.current
+      const next = applyNodeStyleBatch(currentSnapshot, selectedNodeIdsRef.current, patch)
+      if (next !== currentSnapshot) {
+        onCommit(next)
+      }
+    },
+    [onCommit],
+  )
+
+  const handleBatchEdgeStyle = useCallback(
+    (patch: EdgeStyleBatchPatch) => {
+      const currentSnapshot = snapshotRef.current
+      const next = applyEdgeStyleBatch(currentSnapshot, selectedEdgeIds, patch)
+      if (next !== currentSnapshot) {
+        onCommit(next)
+      }
+    },
+    [onCommit, selectedEdgeIds],
+  )
+
+  const [globalDefaultStylesVersion, setGlobalDefaultStylesVersion] = useState(0)
+
+  const handleSetDefaultStyle = useCallback(
+    (nodeId: string, scope: Exclude<StyleDefaultScope, 'system'>) => {
+      const currentSnapshot = snapshotRef.current
+      const target = currentSnapshot.nodes.find((n) => n.id === nodeId)
+      if (!target) return
+      const preset = toNodeStylePreset(extractNodeStyle(target))
+      const demo = isDemoSnapshot(currentSnapshot)
+
+      if (scope === 'canvas') {
+        const nextDefaults = {
+          ...(currentSnapshot.canvas.defaultStyles ?? {}),
+          [target.type]: preset,
+        }
+        onCommit({
+          ...currentSnapshot,
+          canvas: {
+            ...currentSnapshot.canvas,
+            defaultStyles: nextDefaults,
+            updatedAt: Date.now(),
+          },
+        })
+        showNotice('Estilo definido como padrão deste canvas.')
+        return
+      }
+      if (scope === 'project') {
+        void onSaveProjectDefaultStyle?.(target.type, preset)
+        showNotice('Estilo definido como padrão deste projeto.')
+        return
+      }
+      setGlobalDefaultStyle(target.type, preset, demo)
+      setGlobalDefaultStylesVersion((v) => v + 1)
+      showNotice('Estilo definido como padrão global.')
+    },
+    [onCommit, onSaveProjectDefaultStyle, showNotice],
+  )
+
+  const handleClearDefaultStyle = useCallback(
+    (nodeType: NodeRecord['type'], scope: Exclude<StyleDefaultScope, 'system'>) => {
+      const currentSnapshot = snapshotRef.current
+      const demo = isDemoSnapshot(currentSnapshot)
+
+      if (scope === 'canvas') {
+        const nextDefaults = { ...(currentSnapshot.canvas.defaultStyles ?? {}) }
+        delete nextDefaults[nodeType]
+        const { defaultStyles: _removed, ...canvasRest } = currentSnapshot.canvas
+        onCommit({
+          ...currentSnapshot,
+          canvas: {
+            ...canvasRest,
+            ...(Object.keys(nextDefaults).length > 0 ? { defaultStyles: nextDefaults } : {}),
+            updatedAt: Date.now(),
+          },
+        })
+        showNotice('Padrão do canvas removido.')
+        return
+      }
+      if (scope === 'project') {
+        void onSaveProjectDefaultStyle?.(nodeType, null)
+        showNotice('Padrão do projeto removido.')
+        return
+      }
+      setGlobalDefaultStyle(nodeType, null, demo)
+      setGlobalDefaultStylesVersion((v) => v + 1)
+      showNotice('Padrão global removido.')
+    },
+    [onCommit, onSaveProjectDefaultStyle, showNotice],
+  )
+
   const handleUpdateImage = useCallback<NodeInteractionCallbacks['onUpdateImage']>(
     (id, changes) => {
       const current = snapshotRef.current
@@ -1969,9 +2166,15 @@ function BoardCanvas({
       resizingNodeId: resizePreview?.nodeId ?? null,
       resizingHandle: resizePreview?.handle ?? null,
       propertiesOpenNodeId: selectedPropertyNode?.id ?? null,
+      hasCopiedStyle: copiedNodeStyle !== null,
+      copiedStyleType: copiedNodeStyle?.nodeType ?? null,
+      styleBrushActive: styleBrush !== null,
       borderPreviewNodeId: borderPreview?.nodeId ?? null,
       borderPreviewColor: borderPreview?.color ?? null,
       onStartEdit: handleStartEdit,
+      onCopyNodeStyle: handleCopyNodeStyle,
+      onPasteNodeStyle: handlePasteNodeStyle,
+      onToggleStyleBrush: handleToggleStyleBrush,
       onAddDescription: handleAddDescription,
       onToggleDescriptionCollapsed: handleToggleDescriptionCollapsed,
       onConfirmEdit: handleConfirmEdit,
@@ -2002,9 +2205,14 @@ function BoardCanvas({
       resizePreview?.nodeId,
       resizePreview?.handle,
       selectedPropertyNode?.id,
+      copiedNodeStyle,
+      styleBrush,
       borderPreview?.nodeId,
       borderPreview?.color,
       handleStartEdit,
+      handleCopyNodeStyle,
+      handlePasteNodeStyle,
+      handleToggleStyleBrush,
       handleAddDescription,
       handleToggleDescriptionCollapsed,
       handleConfirmEdit,
@@ -2481,7 +2689,7 @@ function BoardCanvas({
         target: record.target,
         ...(record.sourceHandle !== undefined ? { sourceHandle: record.sourceHandle } : {}),
         ...(record.targetHandle !== undefined ? { targetHandle: record.targetHandle } : {}),
-        selected: selectedEdgeId === record.id && color === undefined,
+        selected: (selectedEdgeId === record.id || selectedEdgeIds.includes(record.id)) && color === undefined,
         data: {
           record,
           onReconnect: handleReconnect,
@@ -2496,6 +2704,7 @@ function BoardCanvas({
     snapshot.edges,
     snapshot.nodes,
     selectedEdgeId,
+    selectedEdgeIds,
     edgeWidthPreview,
     edgeColorPreview,
     handleReconnect,
@@ -2701,6 +2910,28 @@ function BoardCanvas({
         return
       }
 
+      if (styleBrush !== null) {
+        event.stopPropagation()
+        const currentSnapshot = snapshotRef.current
+        const target = currentSnapshot.nodes.find((candidate) => candidate.id === node.id)
+        if (!target) return
+        const applied = applyExtractedNodeStyle(target, styleBrush, { now: Date.now() })
+        if (applied === null) {
+          showNotice('O pincel só pode ser aplicado a cartões do mesmo tipo.')
+          return
+        }
+        if (applied !== target) {
+          onCommit({
+            ...currentSnapshot,
+            nodes: currentSnapshot.nodes.map((candidate) =>
+              candidate.id === node.id ? applied : candidate,
+            ),
+          })
+          showNotice('Estilo aplicado com o pincel.')
+        }
+        return
+      }
+
       if (event.shiftKey) {
         const base = preClickSelectionRef.current ?? selectedNodeIdsRef.current
         preClickSelectionRef.current = null
@@ -2725,7 +2956,7 @@ function BoardCanvas({
           (wasOpen && singleSelectedNodeId === node.id))
       }
     },
-    [tool, handleConnectNodeChoice, onSelect, selectSingleNode, spacePanning, editingNodeId, singleSelectedNodeId],
+    [tool, styleBrush, handleConnectNodeChoice, onCommit, onSelect, selectSingleNode, showNotice, spacePanning, editingNodeId, singleSelectedNodeId],
   )
 
   const handleEdgeClick = useCallback(
@@ -2735,6 +2966,19 @@ function BoardCanvas({
       if (tool === 'connect') {
         return
       }
+      if (event.shiftKey) {
+        setSelectedNodeIds([])
+        setSelectedGroupId(null)
+        setPropertiesOpen(false)
+        setSelectedEdgeIds((prev) => {
+          const exists = prev.includes(edge.id)
+          const next = exists ? prev.filter((id) => id !== edge.id) : [...prev, edge.id]
+          setSelectedEdgeId(next.length === 1 ? (next[0] ?? null) : null)
+          return next
+        })
+        return
+      }
+      setSelectedEdgeIds([edge.id])
       selectSingleEdge(edge.id)
     },
     [tool, selectSingleEdge],
@@ -2907,6 +3151,12 @@ function BoardCanvas({
         if (insertMenu) {
           event.preventDefault()
           setInsertMenu(null)
+          return
+        }
+        if (styleBrush !== null) {
+          event.preventDefault()
+          setStyleBrush(null)
+          showNotice('Pincel de estilo desativado.')
           return
         }
         if (connectState) {
@@ -3340,6 +3590,9 @@ function BoardCanvas({
     if (notice) {
       return notice
     }
+    if (styleBrush !== null) {
+      return 'Pincel de estilo ativo. Clique em um cartão do mesmo tipo para aplicar. Esc cancela.'
+    }
     if (tool === 'image') {
       return 'Clique no quadro ou pressione Enter para escolher uma imagem. Esc cancela.'
     }
@@ -3661,7 +3914,41 @@ function BoardCanvas({
         </div>
       )}
 
-      {selectedEdge && (
+      {selectedEdgeIds.length >= 2 && (
+        <div
+          className="nexora-inspector-dock"
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <EdgeBatchStylePanel
+            edges={snapshot.edges.filter((e) => selectedEdgeIds.includes(e.id))}
+            onApply={handleBatchEdgeStyle}
+            onClose={clearSelection}
+          />
+        </div>
+      )}
+
+      {selectedEdgeIds.length < 2 && selectedNodeIds.length >= 2 && !selectedGroupId && (() => {
+        const check = isHomogeneousNodeSelection(snapshot.nodes, selectedNodeIds)
+        if (!check.homogeneous) return null
+        return (
+          <div
+            className="nexora-inspector-dock nexora-node-inspector-dock"
+            data-side={propertiesSide}
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <NodeBatchStylePanel
+              nodeType={check.nodeType}
+              targets={check.targets}
+              onApply={handleBatchNodeStyle}
+              onClose={clearSelection}
+            />
+          </div>
+        )
+      })()}
+
+      {selectedEdge && selectedEdgeIds.length < 2 && (
         <div
           className="nexora-inspector-dock"
           onPointerDown={(event) => event.stopPropagation()}
@@ -3736,6 +4023,25 @@ function BoardCanvas({
             onUpdateTypography={(typography) => handleUpdateLinkTypography(selectedPropertyNode.id, typography)}
             onUpdateStyle={(patch) => handleUpdateNodeStyle(selectedPropertyNode.id, patch)}
             onResetStyle={() => handleResetNodeStyle(selectedPropertyNode.id)}
+            {...(() => {
+              void globalDefaultStylesVersion
+              const globalDefaults = getGlobalDefaultStyles(isDemoSnapshot(snapshot))
+              const resolved = resolveScopedDefaultStyle(selectedPropertyNode.type, {
+                canvasDefaults: snapshot.canvas.defaultStyles,
+                projectDefaults: projectDefaultStyles,
+                globalDefaults,
+              })
+              return {
+                activeDefaultScope: resolved.scope,
+                hasCanvasDefault: Boolean(snapshot.canvas.defaultStyles?.[selectedPropertyNode.type]),
+                hasProjectDefault: Boolean(projectDefaultStyles?.[selectedPropertyNode.type]),
+                hasGlobalDefault: Boolean(globalDefaults[selectedPropertyNode.type]),
+                onSetDefaultStyle: (scope: Exclude<StyleDefaultScope, 'system'>) =>
+                  handleSetDefaultStyle(selectedPropertyNode.id, scope),
+                onClearDefaultStyle: (scope: Exclude<StyleDefaultScope, 'system'>) =>
+                  handleClearDefaultStyle(selectedPropertyNode.type, scope),
+              }
+            })()}
             onBorderPreviewChange={(color) => {
               setBorderPreview(color ? { nodeId: selectedPropertyNode.id, color } : null)
             }}

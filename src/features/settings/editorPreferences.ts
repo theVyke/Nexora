@@ -1,3 +1,9 @@
+import {
+  nodeStyleDefaultsMapSchema,
+  type NodeStyleDefaultsMap,
+  type NodeStylePreset,
+  type NodeTypeKey,
+} from '@/core/domain/canvas';
 import { demoIds } from '@/infrastructure/database/dexie/demo-data';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
@@ -16,7 +22,7 @@ export interface AppliedAppearance {
 }
 
 type BooleanPreference = 'confirmDeletion' | 'openPropertiesOnSelection' | 'reducedMotion';
-type PreferenceName = BooleanPreference | 'theme' | 'bloomStrength';
+type PreferenceName = BooleanPreference | 'theme' | 'bloomStrength' | 'defaultNodeStyles';
 
 const memoryFallback = new Map<string, string>();
 const appearanceListeners = new Set<() => void>();
@@ -192,6 +198,35 @@ export function subscribeAppearancePreferences(listener: () => void): () => void
   return () => {
     appearanceListeners.delete(listener);
   };
+}
+
+export function getGlobalDefaultStyles(demo = false): NodeStyleDefaultsMap {
+  const raw = readRaw('defaultNodeStyles', demo);
+  if (!raw) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    const result = nodeStyleDefaultsMapSchema.safeParse(parsed);
+    return result.success ? result.data : {};
+  } catch {
+    return {};
+  }
+}
+
+export function setGlobalDefaultStyle(
+  nodeType: NodeTypeKey,
+  preset: NodeStylePreset | null,
+  demo = false,
+): NodeStyleDefaultsMap {
+  const current = { ...getGlobalDefaultStyles(demo) };
+  if (preset === null) {
+    delete current[nodeType];
+  } else {
+    current[nodeType] = structuredClone(preset);
+  }
+  writeRaw('defaultNodeStyles', JSON.stringify(current), demo);
+  return current;
 }
 
 export function isDemoPathname(pathname: string): boolean {

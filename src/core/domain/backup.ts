@@ -106,6 +106,7 @@ const strictWorkspaceSchema = z.object({
   name: text,
   description: z.string(),
   tags: strictWorkspaceTagsSchema.optional(),
+  defaultStyles: z.lazy(() => strictNodeStyleDefaultsMapSchema).optional(),
   createdAt: time,
   updatedAt: time,
 }).strict()
@@ -118,6 +119,7 @@ const strictCanvasSchema = z.object({
   description: z.string(),
   viewport: strictViewportSchema,
   tagIds: strictCanvasTagIdsSchema.optional(),
+  defaultStyles: z.lazy(() => strictNodeStyleDefaultsMapSchema).optional(),
   createdAt: time,
   updatedAt: time,
 }).strict()
@@ -140,9 +142,29 @@ const strictRichTextSchema: z.ZodType<RichText> = z.lazy(() =>
 const strictNodeStyleSchema = z.object({
   backgroundColor: color.optional(),
   borderColor: color.optional(),
+  borderOpacity: z.number().min(0).max(1).optional(),
+  borderRadius: z.number().finite().min(0).optional(),
   titleColor: color.optional(),
   bodyColor: color.optional(),
   fillOpacity: z.number().min(0).max(1).optional(),
+}).strict()
+
+const strictNodeStylePresetSchema = z.object({
+  style: strictNodeStyleSchema.optional(),
+  width: z.number().finite().positive().optional(),
+  height: z.number().finite().positive().optional(),
+  typography: cardTypographySchema.optional(),
+  titleAlignment: textAlignmentSchema.optional(),
+  titleMarks: z.array(titleMarkSchema).optional(),
+  presentation: z.enum(['note', 'free']).optional(),
+}).strict()
+
+const strictNodeStyleDefaultsMapSchema = z.object({
+  text: strictNodeStylePresetSchema.optional(),
+  image: strictNodeStylePresetSchema.optional(),
+  shape: strictNodeStylePresetSchema.optional(),
+  subcanvas: strictNodeStylePresetSchema.optional(),
+  reference: strictNodeStylePresetSchema.optional(),
 }).strict()
 
 const strictNodeBaseSchema = z.object({
@@ -593,6 +615,9 @@ export function remapWorkspaceBackup(
           })),
         }
       : {}),
+    ...(backup.workspace.defaultStyles !== undefined
+      ? { defaultStyles: structuredClone(backup.workspace.defaultStyles) }
+      : {}),
   }
 
   const canvases: CanvasSnapshot[] = backup.canvases.map(({ canvas, nodes, edges, groups }) => {
@@ -607,6 +632,9 @@ export function remapWorkspaceBackup(
         ? {
             tagIds: canvas.tagIds.map((tagId) => tagIdMap.get(tagId)!),
           }
+        : {}),
+      ...(canvas.defaultStyles !== undefined
+        ? { defaultStyles: structuredClone(canvas.defaultStyles) }
         : {}),
     }
 

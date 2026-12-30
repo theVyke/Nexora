@@ -19,11 +19,8 @@ export function SubcanvasNode({ data, selected }: NodeProps<Node<SubcanvasNodeDa
     callbacks.connectSourceId !== record.id
   const previewBorderColor =
     callbacks.borderPreviewNodeId === record.id ? callbacks.borderPreviewColor ?? null : null
-  const { cardStyle, titleStyle, fillOpacityPercent, isBorderPreview } = getCardVisualStyle(
-    record,
-    Boolean(selected),
-    previewBorderColor,
-  )
+  const { cardStyle, titleStyle, fillOpacityPercent, borderOpacityPercent, isBorderPreview } =
+    getCardVisualStyle(record, Boolean(selected), previewBorderColor)
 
   const openTarget = (event: React.MouseEvent) => {
     event.stopPropagation()
@@ -38,6 +35,7 @@ export function SubcanvasNode({ data, selected }: NodeProps<Node<SubcanvasNodeDa
       data-border-preview={isBorderPreview ? 'true' : 'false'}
       data-resizing={isResizing ? 'true' : 'false'}
       data-fill-opacity={String(fillOpacityPercent)}
+      data-border-opacity={String(borderOpacityPercent)}
       data-connect-target={isConnectTarget ? 'true' : 'false'}
       data-testid={`node-${record.id}`}
       onDoubleClick={openTarget}
@@ -87,11 +85,8 @@ export function ReferenceNode({ data, selected }: NodeProps<Node<ReferenceNodeDa
     callbacks.connectSourceId !== record.id
   const previewBorderColor =
     callbacks.borderPreviewNodeId === record.id ? callbacks.borderPreviewColor ?? null : null
-  const { cardStyle, titleStyle, fillOpacityPercent, isBorderPreview } = getCardVisualStyle(
-    record,
-    Boolean(selected),
-    previewBorderColor,
-  )
+  const { cardStyle, titleStyle, fillOpacityPercent, borderOpacityPercent, isBorderPreview } =
+    getCardVisualStyle(record, Boolean(selected), previewBorderColor)
 
   const openTarget = (event: React.MouseEvent) => {
     event.stopPropagation()
@@ -106,6 +101,7 @@ export function ReferenceNode({ data, selected }: NodeProps<Node<ReferenceNodeDa
       data-border-preview={isBorderPreview ? 'true' : 'false'}
       data-resizing={isResizing ? 'true' : 'false'}
       data-fill-opacity={String(fillOpacityPercent)}
+      data-border-opacity={String(borderOpacityPercent)}
       data-connect-target={isConnectTarget ? 'true' : 'false'}
       data-testid={`node-${record.id}`}
       onDoubleClick={openTarget}

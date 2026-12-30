@@ -1,6 +1,7 @@
 import { getBezierPath, getSmoothStepPath, getStraightPath, Position } from '@xyflow/react';
 import type { CanvasSnapshot, NodeRecord } from '@/core/domain/canvas';
 import { useImageSource } from '../board/ImageRepository';
+import { clampBorderOpacity, resolveEffectiveBorderRadius } from '../board/nodeStyle';
 import { computeGroupBounds } from '../board/types';
 
 function anchor(node: NodeRecord, handle: string | undefined, fallback: Position) {
@@ -36,6 +37,11 @@ function ImageNodePreview({
   const fill = node.style?.backgroundColor ?? '#292929';
   const fillOpacity = node.style?.fillOpacity ?? 1;
   const stroke = node.style?.borderColor ?? (isFocused ? '#ef4e03' : '#484847');
+  const strokeOpacity =
+    node.style?.borderOpacity !== undefined ? clampBorderOpacity(node.style.borderOpacity) : 1;
+  const radius = resolveEffectiveBorderRadius(node, 10);
+  const innerRadius = Math.max(0, radius - 2);
+  const clipId = `canvas-preview-img-clip-${node.id}`;
   const titleColor = node.style?.titleColor ?? '#fafafa';
   const mediaHeight = showDetails ? Math.max(0, node.height - 58) : node.height;
   const preserveAspectRatio = isUploaded ? 'xMidYMid meet' : 'xMidYMid slice';
@@ -95,38 +101,46 @@ function ImageNodePreview({
   return (
     <svg x={node.position.x} y={node.position.y} width={node.width} height={node.height}>
       <title>{title}</title>
-      <rect width="100%" height="100%" rx="10" fill={fill} fillOpacity={fillOpacity} />
-      {src ? (
-        hasCrop ? (
-          renderCroppedImage()
+      <defs>
+        <clipPath id={clipId}>
+          <rect x="0" y="0" width={node.width} height={node.height} rx={radius} />
+        </clipPath>
+      </defs>
+      <rect width="100%" height="100%" rx={radius} fill={fill} fillOpacity={fillOpacity} />
+      <g clipPath={`url(#${clipId})`}>
+        {src ? (
+          hasCrop ? (
+            renderCroppedImage()
+          ) : (
+            <image
+              href={src}
+              x="0"
+              y="0"
+              width={node.width}
+              height={mediaHeight}
+              preserveAspectRatio={preserveAspectRatio}
+            />
+          )
         ) : (
-          <image
-            href={src}
-            x="0"
-            y="0"
-            width={node.width}
-            height={mediaHeight}
-            preserveAspectRatio={preserveAspectRatio}
+          <rect
+            x="2"
+            y="2"
+            width={Math.max(0, node.width - 4)}
+            height={Math.max(0, mediaHeight - 2)}
+            rx={innerRadius}
+            fill="#191a1c"
           />
-        )
-      ) : (
-        <rect
-          x="2"
-          y="2"
-          width={Math.max(0, node.width - 4)}
-          height={Math.max(0, mediaHeight - 2)}
-          rx="8"
-          fill="#191a1c"
-        />
-      )}
+        )}
+      </g>
       <rect
         x="2"
         y="2"
         width={Math.max(0, node.width - 4)}
         height={Math.max(0, node.height - 4)}
-        rx="10"
+        rx={radius}
         fill="none"
         stroke={stroke}
+        strokeOpacity={strokeOpacity}
         strokeWidth="4"
       />
       {showDetails && (
@@ -192,19 +206,22 @@ export function CanvasPreview({ snapshot }: { snapshot: CanvasSnapshot }) {
           const fill = n.style?.backgroundColor ?? '#292929';
           const fillOpacity = n.style?.fillOpacity ?? 1;
           const stroke = n.style?.borderColor ?? (n === focus ? '#ef4e03' : '#484847');
+          const strokeOpacity =
+            n.style?.borderOpacity !== undefined ? clampBorderOpacity(n.style.borderOpacity) : 1;
+          const radius = resolveEffectiveBorderRadius(n, 10);
           const titleColor = n.style?.titleColor ?? '#fafafa';
           const trianglePoints = `${n.width / 2},2 ${Math.max(2, n.width - 2)},${Math.max(2, n.height - 2)} 2,${Math.max(2, n.height - 2)}`;
           return <svg key={n.id} data-shape-kind={n.data.kind} x={n.position.x} y={n.position.y} width={n.width} height={n.height}>
             <title>{accessibleTitle}</title>
             {isTriangle
               ? <polygon points={trianglePoints}
-                  fill={fill} fillOpacity={fillOpacity} stroke={stroke} strokeWidth="4" strokeLinejoin="round" />
+                  fill={fill} fillOpacity={fillOpacity} stroke={stroke} strokeOpacity={strokeOpacity} strokeWidth="4" strokeLinejoin="round" />
               : isCircle
                 ? <ellipse cx={n.width / 2} cy={n.height / 2}
                     rx={Math.max(1, n.width / 2 - 2)} ry={Math.max(1, n.height / 2 - 2)}
-                    fill={fill} fillOpacity={fillOpacity} stroke={stroke} strokeWidth="4" />
+                    fill={fill} fillOpacity={fillOpacity} stroke={stroke} strokeOpacity={strokeOpacity} strokeWidth="4" />
                 : <rect x="2" y="2" width={Math.max(1, n.width - 4)} height={Math.max(1, n.height - 4)}
-                    rx="10" fill={fill} fillOpacity={fillOpacity} stroke={stroke} strokeWidth="4" />}
+                    rx={radius} fill={fill} fillOpacity={fillOpacity} stroke={stroke} strokeOpacity={strokeOpacity} strokeWidth="4" />}
             {shapeTitle && <text x={n.width / 2} y={isTriangle ? n.height * 0.64 : n.height / 2} textAnchor="middle"
               dominantBaseline="central" fontSize="20" fill={titleColor} fontWeight="500">
               {shapeTitle.length > limit ? shapeTitle.slice(0, limit - 1) + '…' : shapeTitle}
@@ -220,12 +237,15 @@ export function CanvasPreview({ snapshot }: { snapshot: CanvasSnapshot }) {
         const fill = free ? 'none' : (n.style?.backgroundColor ?? '#292929');
         const fillOpacity = free ? 0 : (n.style?.fillOpacity ?? 1);
         const stroke = n.style?.borderColor ?? (n === focus ? '#ef4e03' : '#484847');
+        const strokeOpacity =
+          n.style?.borderOpacity !== undefined ? clampBorderOpacity(n.style.borderOpacity) : 1;
+        const radius = resolveEffectiveBorderRadius(n, 10);
         const titleColor = free ? '#fafafa' : (n.style?.titleColor ?? '#fafafa');
         return <svg key={n.id} x={n.position.x} y={n.position.y} width={n.width} height={n.height}>
           <title>{title}</title>
-          {!free && <rect width="100%" height="100%" rx="10" fill={fill} fillOpacity={fillOpacity} />}
-          {!free && <rect x="2" y="2" width={n.width - 4} height={n.height - 4} rx="10" fill="none"
-            stroke={stroke} strokeWidth="4"
+          {!free && <rect width="100%" height="100%" rx={radius} fill={fill} fillOpacity={fillOpacity} />}
+          {!free && <rect x="2" y="2" width={n.width - 4} height={n.height - 4} rx={radius} fill="none"
+            stroke={stroke} strokeOpacity={strokeOpacity} strokeWidth="4"
             strokeDasharray={n.type === 'reference' ? '9 6' : undefined} />}
           <text x="14" y={free ? 22 : 37} fontSize="21" fill={titleColor} fontWeight="500">
             {title.length > limit ? title.slice(0,limit-1) + '…' : title}

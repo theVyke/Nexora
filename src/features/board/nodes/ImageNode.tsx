@@ -85,8 +85,14 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
     callbacks.connectSourceId !== record.id
   const previewBorderColor =
     callbacks.borderPreviewNodeId === record.id ? callbacks.borderPreviewColor ?? null : null
-  const { cardStyle, titleStyle, bodyStyle, fillOpacityPercent, isBorderPreview } =
-    getCardVisualStyle(record, Boolean(selected), previewBorderColor)
+  const {
+    cardStyle,
+    titleStyle,
+    bodyStyle,
+    fillOpacityPercent,
+    borderOpacityPercent,
+    isBorderPreview,
+  } = getCardVisualStyle(record, Boolean(selected), previewBorderColor)
 
   useLayoutEffect(() => {
     if (!showDetails) {
@@ -188,6 +194,7 @@ export function ImageNode({ data, selected }: NodeProps<Node<ImageNodeData, 'ima
       data-border-preview={isBorderPreview ? 'true' : 'false'}
       data-resizing={isResizing ? 'true' : 'false'}
       data-fill-opacity={String(fillOpacityPercent)}
+      data-border-opacity={String(borderOpacityPercent)}
       data-details={showDetails ? 'true' : 'false'}
       data-text-expanded={isTextExpanded ? 'true' : 'false'}
       data-temp-expanded={isTempExpanded ? 'true' : 'false'}

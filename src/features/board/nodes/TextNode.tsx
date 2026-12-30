@@ -50,11 +50,8 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
       : undefined
   const previewBorderColor =
     callbacks.borderPreviewNodeId === record.id ? callbacks.borderPreviewColor ?? null : null
-  const { cardStyle, titleStyle, fillOpacityPercent, isBorderPreview } = getCardVisualStyle(
-    record,
-    Boolean(selected),
-    previewBorderColor,
-  )
+  const { cardStyle, titleStyle, fillOpacityPercent, borderOpacityPercent, isBorderPreview } =
+    getCardVisualStyle(record, Boolean(selected), previewBorderColor)
   const contrast = useTextNodeContrast(record)
   const contrastVarsStyle = {
     '--nx-auto-title': contrast.titleColor,
@@ -141,6 +138,7 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
         data-border-preview={isBorderPreview ? 'true' : 'false'}
         data-resizing={isResizing ? 'true' : 'false'}
         data-fill-opacity={String(fillOpacityPercent)}
+        data-border-opacity={String(borderOpacityPercent)}
         data-connect-target={isConnectTarget ? 'true' : 'false'}
         data-contrast-tone={contrast.tone}
         data-contrast-uncertain={contrast.uncertain ? 'true' : 'false'}
@@ -176,6 +174,7 @@ export function TextNode({ data, selected }: NodeProps<Node<TextNodeData, 'text'
       data-border-preview={isBorderPreview ? 'true' : 'false'}
       data-resizing={isResizing ? 'true' : 'false'}
       data-fill-opacity={String(fillOpacityPercent)}
+      data-border-opacity={String(borderOpacityPercent)}
       data-description-state={descriptionState ?? 'legacy'}
       data-connect-target={isConnectTarget ? 'true' : 'false'}
       data-contrast-tone={contrast.tone}

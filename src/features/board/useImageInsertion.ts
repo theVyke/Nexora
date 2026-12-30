@@ -1,7 +1,8 @@
 import { useCallback, useContext, useEffect, useRef, useState, type ChangeEvent, type RefObject } from 'react'
-import type { CanvasSnapshot, NodeRecord, Position } from '../../core/domain/canvas'
+import type { CanvasSnapshot, NodeRecord, NodeStylePreset, Position } from '../../core/domain/canvas'
 import { checkImageSpace, validateImage } from '../../core/domain/imageAsset'
 import { ImageRepositoryContext } from './ImageRepository'
+import { applyPresetToNewNode } from './nodeStyle'
 
 import { IMAGE_MIN_MEDIA_HEIGHT } from './types'
 
@@ -242,6 +243,7 @@ export interface UseImageInsertionOptions {
   onCommit: (next: CanvasSnapshot) => void
   onInserted: (nodeId: string, nodeIds: string[]) => void
   onError: (message: string) => void
+  resolveImagePreset?: () => NodeStylePreset | null
 }
 
 export interface UseImageInsertionResult {
@@ -272,6 +274,7 @@ export function useImageInsertion({
   onCommit,
   onInserted,
   onError,
+  resolveImagePreset,
 }: UseImageInsertionOptions): UseImageInsertionResult {
   const repository = useContext(ImageRepositoryContext)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -339,6 +342,7 @@ export function useImageInsertion({
       }
 
       const currentSnapshot = snapshotRef.current
+      const imagePreset = resolveImagePreset?.() ?? null
       const now = Date.now()
       const createdNodes: ImageNodeRecord[] = []
 
@@ -348,7 +352,7 @@ export function useImageInsertion({
         repository.stageImage(assetId, entry.file)
 
         const { width, height } = computeInitialImageSize(entry.pixelWidth, entry.pixelHeight)
-        createdNodes.push({
+        const baseNode: ImageNodeRecord = {
           id: createImageNodeId(),
           canvasId: currentSnapshot.canvas.id,
           type: 'image',
@@ -370,7 +374,8 @@ export function useImageInsertion({
             pixelHeight: entry.pixelHeight,
             detailsVisible: false,
           },
-        })
+        }
+        createdNodes.push(applyPresetToNewNode(baseNode, imagePreset))
       }
 
       onCommit({

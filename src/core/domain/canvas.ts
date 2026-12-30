@@ -71,12 +71,14 @@ export const positionSchema = z.object({ x: z.number().finite(), y: z.number().f
 export const viewportSchema = positionSchema.extend({ zoom: z.number().finite().positive() })
 export const workspaceSchema = entityBaseSchema.extend({
   tags: workspaceTagsSchema.optional(),
+  defaultStyles: z.lazy(() => nodeStyleDefaultsMapSchema).optional(),
 })
 export const canvasSchema = entityBaseSchema.extend({
   workspaceId: id,
   parentCanvasId: id.nullable(),
   viewport: viewportSchema,
   tagIds: canvasTagIdsSchema.optional(),
+  defaultStyles: z.lazy(() => nodeStyleDefaultsMapSchema).optional(),
 })
 
 export type RichText = {
@@ -133,10 +135,35 @@ export const textDescriptionStateSchema = z.enum(['absent', 'open', 'collapsed']
 export const nodeStyleSchema = z.object({
   backgroundColor: color.optional(),
   borderColor: color.optional(),
+  borderOpacity: z.number().min(0).max(1).optional(),
+  borderRadius: z.number().finite().min(0).optional(),
   titleColor: color.optional(),
   bodyColor: color.optional(),
   fillOpacity: z.number().min(0).max(1).optional(),
 })
+
+export const nodeTypeKeySchema = z.enum(['text', 'image', 'shape', 'subcanvas', 'reference'])
+export type NodeTypeKey = z.infer<typeof nodeTypeKeySchema>
+
+export const nodeStylePresetSchema = z.object({
+  style: nodeStyleSchema.optional(),
+  width: z.number().finite().positive().optional(),
+  height: z.number().finite().positive().optional(),
+  typography: cardTypographySchema.optional(),
+  titleAlignment: textAlignmentSchema.optional(),
+  titleMarks: z.array(titleMarkSchema).optional(),
+  presentation: z.enum(['note', 'free']).optional(),
+}).strict()
+export type NodeStylePreset = z.infer<typeof nodeStylePresetSchema>
+
+export const nodeStyleDefaultsMapSchema = z.object({
+  text: nodeStylePresetSchema.optional(),
+  image: nodeStylePresetSchema.optional(),
+  shape: nodeStylePresetSchema.optional(),
+  subcanvas: nodeStylePresetSchema.optional(),
+  reference: nodeStylePresetSchema.optional(),
+}).strict()
+export type NodeStyleDefaultsMap = z.infer<typeof nodeStyleDefaultsMapSchema>
 
 export const nodeBaseSchema = z.object({
   id,

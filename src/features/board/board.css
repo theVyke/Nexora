@@ -387,7 +387,7 @@
 }
 
 .nexora-image-media {
-  border-radius: 5px 5px 0 0;
+  border-radius: max(0px, calc(var(--nexora-card-radius, 6px) - 1px)) max(0px, calc(var(--nexora-card-radius, 6px) - 1px)) 0 0;
   position: relative;
   width: 100%;
   flex: 0 0 auto;
@@ -397,7 +397,7 @@
 }
 
 .nexora-image-card[data-details="false"] .nexora-image-media {
-  border-radius: 5px;
+  border-radius: max(0px, calc(var(--nexora-card-radius, 6px) - 1px));
   flex: 1 1 auto;
   height: 100%;
 }
@@ -424,7 +424,7 @@
   max-height: 144px;
   overflow: hidden;
   overflow-wrap: anywhere;
-  border-radius: 0 0 5px 5px;
+  border-radius: 0 0 max(0px, calc(var(--nexora-card-radius, 6px) - 1px)) max(0px, calc(var(--nexora-card-radius, 6px) - 1px));
   flex: 0 0 auto;
 }
 
@@ -452,7 +452,7 @@
 
 .nexora-image-editor .nexora-note-editor-card {
   border: 0;
-  border-radius: 0 0 5px 5px;
+  border-radius: 0 0 max(0px, calc(var(--nexora-card-radius, 6px) - 1px)) max(0px, calc(var(--nexora-card-radius, 6px) - 1px));
 }
 
 .nexora-image-details-content {

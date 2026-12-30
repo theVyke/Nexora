@@ -10,7 +10,7 @@ import type {
 } from '../../core/domain/canvas'
 import { hexToRgb } from '../board/contrast'
 import { getTriangleVertices } from '../board/edges/shapeGeometry'
-import { clampFillOpacity, hexToRgba, normalizeHexColor } from '../board/nodeStyle'
+import { clampFillOpacity, hexToRgba, normalizeHexColor, resolveEffectiveBorderRadius } from '../board/nodeStyle'
 import { isTextDescriptionHidden } from '../board/progressiveNotes'
 import { isRichTextEmpty } from '../board/richText'
 import {
@@ -618,17 +618,21 @@ function drawTextNode(ctx: CanvasRenderingContext2D, item: ExportedNode, isLight
     ? style.bodyColor
     : contrast?.bodyColor ?? (isLight ? '#2B2B29' : '#DCDBDB')
 
+  const radius = resolveEffectiveBorderRadius(record, 8)
   ctx.save()
   const hasCardBg = style.fillOpacity > 0
-  const hasCardBorder = !isFree || record.style?.borderColor !== undefined || hasCardBg
+  const hasFreeBorderOverride =
+    record.style?.borderColor !== undefined || record.style?.borderOpacity !== undefined
+  const hasCardBorder =
+    style.borderOpacity > 0 && (!isFree || hasFreeBorderOverride)
 
-  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
+  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, radius)
   if (hasCardBg) {
     ctx.fillStyle = hexToRgba(style.backgroundColor, style.fillOpacity)
     ctx.fill()
   }
-  if (hasCardBorder && (!isFree || record.style?.borderColor !== undefined)) {
-    ctx.strokeStyle = style.borderColor
+  if (hasCardBorder) {
+    ctx.strokeStyle = hexToRgba(style.borderColor, style.borderOpacity)
     ctx.lineWidth = 1
     ctx.stroke()
   }
@@ -668,7 +672,7 @@ function drawTextNode(ctx: CanvasRenderingContext2D, item: ExportedNode, isLight
 
     if (hasBody) {
       ctx.save()
-      drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
+      drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, radius)
       ctx.clip()
       drawRichTextDocument(
         ctx,
@@ -700,8 +704,9 @@ function drawShapeNode(ctx: CanvasRenderingContext2D, item: ExportedNode, isLigh
 
   ctx.save()
   ctx.fillStyle = hexToRgba(style.backgroundColor, style.fillOpacity)
-  ctx.strokeStyle = style.borderColor
+  ctx.strokeStyle = hexToRgba(style.borderColor, style.borderOpacity)
   ctx.lineWidth = 1.5
+  const shapeRadius = resolveEffectiveBorderRadius(record, 8)
 
   if (record.data.kind === 'circle') {
     ctx.beginPath()
@@ -715,7 +720,7 @@ function drawShapeNode(ctx: CanvasRenderingContext2D, item: ExportedNode, isLigh
       Math.PI * 2,
     )
     if (style.fillOpacity > 0) ctx.fill()
-    ctx.stroke()
+    if (style.borderOpacity > 0) ctx.stroke()
   } else if (record.data.kind === 'triangle') {
     const [p1, p2, p3] = getTriangleVertices(rect)
     ctx.beginPath()
@@ -724,11 +729,11 @@ function drawShapeNode(ctx: CanvasRenderingContext2D, item: ExportedNode, isLigh
     ctx.lineTo(p3.x, p3.y)
     ctx.closePath()
     if (style.fillOpacity > 0) ctx.fill()
-    ctx.stroke()
+    if (style.borderOpacity > 0) ctx.stroke()
   } else {
-    drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
+    drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, shapeRadius)
     if (style.fillOpacity > 0) ctx.fill()
-    ctx.stroke()
+    if (style.borderOpacity > 0) ctx.stroke()
   }
 
   ctx.clip()
@@ -787,8 +792,9 @@ function drawImageNode(
   const crop = normalizeImageCrop(imageData.crop)
   const img = assets.images.get(record.id)
 
+  const radius = resolveEffectiveBorderRadius(record, 8)
   ctx.save()
-  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
+  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, radius)
   if (style.fillOpacity > 0) {
     ctx.fillStyle = hexToRgba(style.backgroundColor, style.fillOpacity)
     ctx.fill()
@@ -796,7 +802,7 @@ function drawImageNode(
 
   // Recorte rigoroso dentro do cartão
   ctx.save()
-  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
+  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, radius)
   ctx.clip()
 
   if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
@@ -869,10 +875,12 @@ function drawImageNode(
   ctx.restore()
 
   // Borda externa do cartão
-  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
-  ctx.strokeStyle = style.borderColor
-  ctx.lineWidth = 1
-  ctx.stroke()
+  if (style.borderOpacity > 0) {
+    drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, radius)
+    ctx.strokeStyle = hexToRgba(style.borderColor, style.borderOpacity)
+    ctx.lineWidth = 1
+    ctx.stroke()
+  }
   ctx.restore()
 }
 
@@ -937,13 +945,15 @@ function drawSubcanvasMiniMap(
     const nw = Math.max(4, n.width * scale)
     const nh = Math.max(3, n.height * scale)
     ctx.fillStyle = n.style?.backgroundColor ?? (isLight ? '#FFFFFF' : '#3A3A39')
-    ctx.strokeStyle = n.style?.borderColor ?? (isLight ? '#B8B5AC' : '#585856')
+    const miniStroke = n.style?.borderColor ?? (isLight ? '#B8B5AC' : '#585856')
+    const miniStrokeOpacity = n.style?.borderOpacity ?? 1
+    ctx.strokeStyle = hexToRgba(miniStroke, miniStrokeOpacity)
     ctx.lineWidth = 0.75
     if (n.type === 'shape' && n.data.kind === 'circle') {
       ctx.beginPath()
       ctx.ellipse(nx + nw / 2, ny + nh / 2, nw / 2, nh / 2, 0, 0, Math.PI * 2)
       ctx.fill()
-      ctx.stroke()
+      if (miniStrokeOpacity > 0) ctx.stroke()
     } else if (n.type === 'shape' && n.data.kind === 'triangle') {
       ctx.beginPath()
       ctx.moveTo(nx + nw / 2, ny)
@@ -951,10 +961,13 @@ function drawSubcanvasMiniMap(
       ctx.lineTo(nx + nw, ny + nh)
       ctx.closePath()
       ctx.fill()
-      ctx.stroke()
+      if (miniStrokeOpacity > 0) ctx.stroke()
     } else {
-      ctx.fillRect(nx, ny, nw, nh)
-      ctx.strokeRect(nx, ny, nw, nh)
+      const miniRadius =
+        n.style?.borderRadius !== undefined ? resolveEffectiveBorderRadius(n, 0) * scale : 0
+      drawRoundedRectPath(ctx, nx, ny, nw, nh, miniRadius)
+      ctx.fill()
+      if (miniStrokeOpacity > 0) ctx.stroke()
     }
   }
 
@@ -975,13 +988,14 @@ function drawSubcanvasNode(
   const footerH = Math.max(52, titleSize * 1.4 + 34)
   const previewH = Math.max(0, rect.height - footerH)
 
+  const radius = resolveEffectiveBorderRadius(record, 8)
   ctx.save()
-  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
+  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, radius)
   ctx.fillStyle = hexToRgba(style.backgroundColor, style.fillOpacity)
   ctx.fill()
 
   ctx.save()
-  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
+  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, radius)
   ctx.clip()
 
   drawSubcanvasMiniMap(
@@ -995,12 +1009,14 @@ function drawSubcanvasNode(
   )
 
   // Linha divisória do rodapé
-  ctx.strokeStyle = style.borderColor
+  ctx.strokeStyle = hexToRgba(style.borderColor, style.borderOpacity)
   ctx.lineWidth = 1
-  ctx.beginPath()
-  ctx.moveTo(rect.x, rect.y + previewH)
-  ctx.lineTo(rect.x + rect.width, rect.y + previewH)
-  ctx.stroke()
+  if (style.borderOpacity > 0) {
+    ctx.beginPath()
+    ctx.moveTo(rect.x, rect.y + previewH)
+    ctx.lineTo(rect.x + rect.width, rect.y + previewH)
+    ctx.stroke()
+  }
 
   const titleColor = style.isTitleColorManual
     ? style.titleColor
@@ -1026,10 +1042,12 @@ function drawSubcanvasNode(
 
   ctx.restore()
 
-  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
-  ctx.strokeStyle = style.borderColor
-  ctx.lineWidth = 1
-  ctx.stroke()
+  if (style.borderOpacity > 0) {
+    drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, radius)
+    ctx.strokeStyle = hexToRgba(style.borderColor, style.borderOpacity)
+    ctx.lineWidth = 1
+    ctx.stroke()
+  }
   ctx.restore()
 }
 
@@ -1043,17 +1061,20 @@ function drawReferenceNode(ctx: CanvasRenderingContext2D, item: ExportedNode, is
       ? '#191918'
       : '#FFFFFF'
 
+  const radius = resolveEffectiveBorderRadius(record, 8)
   ctx.save()
-  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 8)
+  drawRoundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, radius)
   if (style.fillOpacity > 0) {
     ctx.fillStyle = hexToRgba(style.backgroundColor, style.fillOpacity)
     ctx.fill()
   }
-  ctx.setLineDash([6, 4])
-  ctx.strokeStyle = style.borderColor
-  ctx.lineWidth = 1.25
-  ctx.stroke()
-  ctx.setLineDash([])
+  if (style.borderOpacity > 0) {
+    ctx.setLineDash([6, 4])
+    ctx.strokeStyle = hexToRgba(style.borderColor, style.borderOpacity)
+    ctx.lineWidth = 1.25
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
 
   ctx.font = `500 11px ${FONT_SANS}`
   ctx.fillStyle = isLight ? '#5F5E59' : '#9B9A95'

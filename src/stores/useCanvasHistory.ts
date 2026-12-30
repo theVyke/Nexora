@@ -6,9 +6,10 @@ import type { DataRepository } from '@/core/repositories/data-repository';
 
 type SaveStatus = 'pending' | 'saving' | 'saved' | 'error';
 
-interface CanvasHistory {
+export interface CanvasHistory {
   snapshot: CanvasSnapshot;
   commit(next: CanvasSnapshot): void;
+  commitBatch(next: CanvasSnapshot): void;
   viewport(next: Viewport): void;
   undo(): void;
   redo(): void;
@@ -36,7 +37,8 @@ function sameContent(first: CanvasSnapshot, second: CanvasSnapshot): boolean {
   const b = second.canvas;
   return first.nodes === second.nodes && first.edges === second.edges && first.groups === second.groups &&
     a.id === b.id && a.workspaceId === b.workspaceId && a.parentCanvasId === b.parentCanvasId &&
-    a.name === b.name && a.description === b.description && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt;
+    a.name === b.name && a.description === b.description && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt &&
+    a.defaultStyles === b.defaultStyles;
 }
 
 function sameSnapshot(first: CanvasSnapshot, second: CanvasSnapshot): boolean {
@@ -127,6 +129,12 @@ function createCanvasHistory(repository: DataRepository, initial: CanvasSnapshot
       canUndo: false,
       canRedo: false,
       commit(next) {
+        checkCanvas(next);
+        const current = get().snapshot;
+        if (next === current) return;
+        record(withViewport(next, current.canvas.viewport));
+      },
+      commitBatch(next) {
         checkCanvas(next);
         const current = get().snapshot;
         if (next === current) return;

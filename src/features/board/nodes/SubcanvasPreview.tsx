@@ -7,6 +7,7 @@ import type {
   RichText,
 } from '../../../core/domain/canvas'
 import { ImageRepositoryContext, useImageSource } from '../ImageRepository'
+import { clampBorderOpacity, resolveEffectiveBorderRadius } from '../nodeStyle'
 import { computeGroupBounds } from '../types'
 import './SubcanvasPreview.css'
 
@@ -89,6 +90,11 @@ function SubcanvasPreviewImageNode({ node }: { node: ImageNodeRecord }) {
   const fill = node.style?.backgroundColor ?? '#292929'
   const fillOpacity = node.style?.fillOpacity ?? 1
   const stroke = node.style?.borderColor ?? '#484847'
+  const strokeOpacity =
+    node.style?.borderOpacity !== undefined ? clampBorderOpacity(node.style.borderOpacity) : 1
+  const radius = resolveEffectiveBorderRadius(node, 10)
+  const innerRadius = Math.max(0, radius - 2)
+  const clipId = `subcanvas-preview-img-clip-${node.id}`
   const titleColor = node.style?.titleColor ?? '#fafafa'
   const mediaHeight = showDetails ? Math.max(0, node.height - 56) : node.height
   const preserveAspectRatio = isUploaded ? 'xMidYMid meet' : 'xMidYMid slice'
@@ -149,38 +155,46 @@ function SubcanvasPreviewImageNode({ node }: { node: ImageNodeRecord }) {
   return (
     <svg x={node.position.x} y={node.position.y} width={node.width} height={node.height}>
       <title>{title}</title>
-      <rect width="100%" height="100%" rx="10" fill={fill} fillOpacity={fillOpacity} />
-      {src ? (
-        hasCrop ? (
-          renderCroppedImage()
+      <defs>
+        <clipPath id={clipId}>
+          <rect x="0" y="0" width={node.width} height={node.height} rx={radius} />
+        </clipPath>
+      </defs>
+      <rect width="100%" height="100%" rx={radius} fill={fill} fillOpacity={fillOpacity} />
+      <g clipPath={`url(#${clipId})`}>
+        {src ? (
+          hasCrop ? (
+            renderCroppedImage()
+          ) : (
+            <image
+              href={src}
+              x="0"
+              y="0"
+              width={node.width}
+              height={mediaHeight}
+              preserveAspectRatio={preserveAspectRatio}
+            />
+          )
         ) : (
-          <image
-            href={src}
-            x="0"
-            y="0"
-            width={node.width}
-            height={mediaHeight}
-            preserveAspectRatio={preserveAspectRatio}
+          <rect
+            x="2"
+            y="2"
+            width={Math.max(0, node.width - 4)}
+            height={Math.max(0, mediaHeight - 2)}
+            rx={innerRadius}
+            fill="#191a1c"
           />
-        )
-      ) : (
-        <rect
-          x="2"
-          y="2"
-          width={Math.max(0, node.width - 4)}
-          height={Math.max(0, mediaHeight - 2)}
-          rx="8"
-          fill="#191a1c"
-        />
-      )}
+        )}
+      </g>
       <rect
         x="2"
         y="2"
         width={Math.max(0, node.width - 4)}
         height={Math.max(0, node.height - 4)}
-        rx="10"
+        rx={radius}
         fill="none"
         stroke={stroke}
+        strokeOpacity={strokeOpacity}
         strokeWidth="4"
       />
       {showDetails && (
@@ -214,6 +228,9 @@ function renderPreviewNode(node: NodeRecord) {
     const fill = node.style?.backgroundColor ?? '#292929'
     const fillOpacity = node.style?.fillOpacity ?? 1
     const stroke = node.style?.borderColor ?? '#484847'
+    const strokeOpacity =
+      node.style?.borderOpacity !== undefined ? clampBorderOpacity(node.style.borderOpacity) : 1
+    const radius = resolveEffectiveBorderRadius(node, 10)
     const titleColor = node.style?.titleColor ?? '#fafafa'
     const trianglePoints = `${node.width / 2},2 ${Math.max(2, node.width - 2)},${Math.max(2, node.height - 2)} 2,${Math.max(2, node.height - 2)}`
 
@@ -233,6 +250,7 @@ function renderPreviewNode(node: NodeRecord) {
             fill={fill}
             fillOpacity={fillOpacity}
             stroke={stroke}
+            strokeOpacity={strokeOpacity}
             strokeWidth="4"
             strokeLinejoin="round"
           />
@@ -245,6 +263,7 @@ function renderPreviewNode(node: NodeRecord) {
             fill={fill}
             fillOpacity={fillOpacity}
             stroke={stroke}
+            strokeOpacity={strokeOpacity}
             strokeWidth="4"
           />
         ) : (
@@ -253,10 +272,11 @@ function renderPreviewNode(node: NodeRecord) {
             y="2"
             width={Math.max(1, node.width - 4)}
             height={Math.max(1, node.height - 4)}
-            rx="10"
+            rx={radius}
             fill={fill}
             fillOpacity={fillOpacity}
             stroke={stroke}
+            strokeOpacity={strokeOpacity}
             strokeWidth="4"
           />
         )}
@@ -285,21 +305,25 @@ function renderPreviewNode(node: NodeRecord) {
     const fill = node.style?.backgroundColor ?? '#292929'
     const fillOpacity = node.style?.fillOpacity ?? 1
     const stroke = node.style?.borderColor ?? '#484847'
+    const strokeOpacity =
+      node.style?.borderOpacity !== undefined ? clampBorderOpacity(node.style.borderOpacity) : 1
+    const radius = resolveEffectiveBorderRadius(node, 10)
     const titleColor = node.style?.titleColor ?? '#fafafa'
     const innerHeight = Math.max(0, node.height - 64)
 
     return (
       <svg key={node.id} x={node.position.x} y={node.position.y} width={node.width} height={node.height}>
         <title>{title}</title>
-        <rect width="100%" height="100%" rx="10" fill={fill} fillOpacity={fillOpacity} />
+        <rect width="100%" height="100%" rx={radius} fill={fill} fillOpacity={fillOpacity} />
         <rect
           x="2"
           y="2"
           width={Math.max(1, node.width - 4)}
           height={Math.max(1, node.height - 4)}
-          rx="10"
+          rx={radius}
           fill="none"
           stroke={stroke}
+          strokeOpacity={strokeOpacity}
           strokeWidth="4"
           strokeDasharray={isReference ? '10 6' : undefined}
         />
@@ -345,21 +369,25 @@ function renderPreviewNode(node: NodeRecord) {
   const fill = isFree ? 'none' : (node.style?.backgroundColor ?? '#292929')
   const fillOpacity = isFree ? 0 : (node.style?.fillOpacity ?? 1)
   const stroke = node.style?.borderColor ?? '#484847'
+  const strokeOpacity =
+    node.style?.borderOpacity !== undefined ? clampBorderOpacity(node.style.borderOpacity) : 1
+  const radius = resolveEffectiveBorderRadius(node, 10)
   const titleColor = isFree ? '#fafafa' : (node.style?.titleColor ?? '#fafafa')
 
   return (
     <svg key={node.id} x={node.position.x} y={node.position.y} width={node.width} height={node.height}>
       <title>{title}</title>
-      {!isFree && <rect width="100%" height="100%" rx="10" fill={fill} fillOpacity={fillOpacity} />}
+      {!isFree && <rect width="100%" height="100%" rx={radius} fill={fill} fillOpacity={fillOpacity} />}
       {!isFree && (
         <rect
           x="2"
           y="2"
           width={Math.max(1, node.width - 4)}
           height={Math.max(1, node.height - 4)}
-          rx="10"
+          rx={radius}
           fill="none"
           stroke={stroke}
+          strokeOpacity={strokeOpacity}
           strokeWidth="4"
         />
       )}
