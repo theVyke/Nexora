@@ -1,6 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 import type {
   CanvasSnapshot,
+  EdgeAnchor,
   EdgeRecord,
   GroupRecord,
   NodeRecord,
@@ -295,7 +296,7 @@ export type BoardEdgeData = {
   obstacles?: Array<{ id: string; x: number; y: number; width: number; height: number }>
   onLabelPositionChange?: (id: string, position: EdgeRecord['labelPosition']) => void
   record: EdgeRecord
-  onReconnect: (id: string, end: 'source' | 'target', nodeId: string, handle: string) => void
+  onReconnect: (id: string, end: 'source' | 'target', nodeId: string, handle: string, anchor?: EdgeAnchor) => void
   onRoute: (id: string, route: EdgeRecord['manualRoute']) => void
 }
 

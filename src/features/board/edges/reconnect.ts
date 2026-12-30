@@ -1,4 +1,4 @@
-import type { CanvasSnapshot, EdgeRecord } from '../../../core/domain/canvas'
+import type { CanvasSnapshot, EdgeAnchor, EdgeRecord } from '../../../core/domain/canvas'
 
 export type ReconnectEnd = 'source' | 'target'
 export type SideHandle = 'top' | 'bottom' | 'left' | 'right'
@@ -15,12 +15,19 @@ function isNonEmptyId(value: string): boolean {
   return typeof value === 'string' && value.trim().length > 0
 }
 
+function areAnchorsEqual(a: EdgeAnchor | undefined, b: EdgeAnchor | undefined): boolean {
+  if (!a && !b) return true
+  if (!a || !b) return false
+  return a.mode === b.mode && a.x === b.x && a.y === b.y && a.side === b.side
+}
+
 export function reconnectEndpoint(
   snapshot: CanvasSnapshot,
   edgeId: string,
   end: 'source' | 'target',
   nodeId: string,
   handle: string,
+  anchor?: EdgeAnchor,
 ): CanvasSnapshot {
   const canvasId = snapshot.canvas.id
 
@@ -81,10 +88,11 @@ export function reconnectEndpoint(
     throw new Error('Já existe uma conexão entre esses dois cartões.')
   }
 
+  const currentAnchor = end === 'source' ? edge.sourceAnchor : edge.targetAnchor
   const isNoOp =
     end === 'source'
-      ? edge.source === nodeId && edge.sourceHandle === handle
-      : edge.target === nodeId && edge.targetHandle === handle
+      ? edge.source === nodeId && edge.sourceHandle === handle && areAnchorsEqual(currentAnchor, anchor)
+      : edge.target === nodeId && edge.targetHandle === handle && areAnchorsEqual(currentAnchor, anchor)
 
   if (isNoOp) {
     return snapshot
@@ -93,9 +101,25 @@ export function reconnectEndpoint(
   const updatedEdge: EdgeRecord = {
     ...edge,
     ...(end === 'source'
-      ? { source: nodeId, sourceHandle: handle }
-      : { target: nodeId, targetHandle: handle }),
+      ? {
+          source: nodeId,
+          sourceHandle: handle,
+          ...(anchor ? { sourceAnchor: { ...anchor } } : {}),
+        }
+      : {
+          target: nodeId,
+          targetHandle: handle,
+          ...(anchor ? { targetAnchor: { ...anchor } } : {}),
+        }),
     updatedAt: Date.now(),
+  }
+
+  if (!anchor) {
+    if (end === 'source') {
+      delete updatedEdge.sourceAnchor
+    } else {
+      delete updatedEdge.targetAnchor
+    }
   }
 
   return {

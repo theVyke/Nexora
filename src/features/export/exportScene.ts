@@ -1,6 +1,7 @@
 import { Position as FlowPosition, getBezierPath } from '@xyflow/react'
 import type {
   CanvasSnapshot,
+  EdgeLayer,
   EdgeRecord,
   GroupRecord,
   ImageNodeRecord,
@@ -19,16 +20,27 @@ import {
   type TextContrastResult,
 } from '../board/contrast'
 import {
+  normalizeEdgeAvoidObstacles,
+  normalizeEdgeLayer,
+  resolveAnchorGeometry,
+} from '../board/edges/anchorGeometry'
+import {
   DEFAULT_EDGE_COLOR,
+  getEdgeLabelFontFamily,
   getEdgeMarkerSize,
   getEdgeStrokeDasharray,
   getEdgeStrokeLinecap,
   hasEndArrow,
   hasStartArrow,
   normalizeEdgeDirection,
+  normalizeEdgeLabelTypography,
+  normalizeEdgeStrokeFinish,
+  normalizeEdgeStrokeOpacity,
   normalizeEdgeStrokePattern,
   normalizeEdgeStrokeWidth,
+  resolveEdgeRenderPath,
   type EdgeDirection,
+  type EdgeStrokeFinish,
   type EdgeStrokePattern,
 } from '../board/edges/edgeStyle'
 import {
@@ -42,10 +54,7 @@ import {
   computeOrthogonalLayout,
   type FlowPoint,
 } from '../board/edges/orthogonalGeometry'
-import {
-  getShapeAnchorPoint,
-  resolveSideHandle,
-} from '../board/edges/shapeGeometry'
+
 
 type SideHandle = 'top' | 'right' | 'bottom' | 'left'
 import {
@@ -64,7 +73,6 @@ import {
   IMAGE_DETAILS_PREVIEW_MAX_HEIGHT,
   computeGroupBounds,
   computeImageMediaHeight,
-  getHandleAnchorPosition,
   getImageEffectiveRatio,
   getImageExtendedData,
   normalizeImageCrop,
@@ -97,9 +105,13 @@ export type ExportedNode = {
 export type ExportedEdge = {
   record: EdgeRecord
   path: string
+  renderPath: string
   polyline: FlowPoint[]
   strokeColor: string
   strokeWidth: number
+  strokeOpacity: number
+  strokeFinish: EdgeStrokeFinish
+  layer: EdgeLayer
   strokePattern: EdgeStrokePattern
   strokeDasharray: string | undefined
   strokeLinecap: 'butt' | 'round'
@@ -108,6 +120,9 @@ export type ExportedEdge = {
   showEndArrow: boolean
   markerSize: number
   label: string
+  labelFontFamily: string
+  labelFontSize: number
+  labelMarks: Array<'bold' | 'italic' | 'strike'>
   labelPoint: { x: number; y: number } | null
   labelBox: ExportRect | null
 }
@@ -272,23 +287,6 @@ function estimateNodeMetrics(
   return { height: node.height }
 }
 
-function resolveNodeAnchor(node: ExportedNode, handleId: string | undefined, fallbackSide: SideHandle): {
-  point: FlowPoint
-  side: SideHandle
-} {
-  const side = resolveSideHandle(handleId, sideHandleToFlowPosition(fallbackSide))
-  if (node.record.type === 'shape') {
-    const anchor = getShapeAnchorPoint(node.record.data.kind, node.rect, side)
-    return { point: { x: anchor.x, y: anchor.y }, side }
-  }
-  const positionedRecord = {
-    ...node.record,
-    height: node.rect.height,
-  } as NodeRecord
-  const anchor = getHandleAnchorPosition(positionedRecord, side)
-  return { point: { x: anchor.x, y: anchor.y }, side }
-}
-
 function chooseFallbackSides(source: ExportedNode, target: ExportedNode): {
   sourceSide: SideHandle
   targetSide: SideHandle
@@ -309,9 +307,9 @@ function chooseFallbackSides(source: ExportedNode, target: ExportedNode): {
     : { sourceSide: 'top', targetSide: 'bottom' }
 }
 
-function estimateLabelBox(label: string, point: { x: number; y: number }): ExportRect {
-  const width = Math.max(36, Math.min(240, Math.round(label.length * 7.2 + 20)))
-  const height = 24
+function estimateLabelBox(label: string, point: { x: number; y: number }, fontSize = 12): ExportRect {
+  const width = Math.max(36, Math.min(360, Math.round(label.length * fontSize * 0.6 + 20)))
+  const height = Math.max(24, Math.round(fontSize * 1.8 + 4))
   return {
     x: point.x - width / 2,
     y: point.y - height / 2,
@@ -406,10 +404,30 @@ export function buildExportScene(params: {
     if (!sourceNode || !targetNode) continue
 
     const fallback = chooseFallbackSides(sourceNode, targetNode)
-    const src = resolveNodeAnchor(sourceNode, edge.sourceHandle, fallback.sourceSide)
-    const tgt = resolveNodeAnchor(targetNode, edge.targetHandle, fallback.targetSide)
+    const srcKind = sourceNode.record.type === 'shape' ? sourceNode.record.data.kind : 'rectangle'
+    const tgtKind = targetNode.record.type === 'shape' ? targetNode.record.data.kind : 'rectangle'
+    const src = resolveAnchorGeometry({
+      kind: srcKind,
+      rect: sourceNode.rect,
+      handleId: edge.sourceHandle,
+      anchor: edge.sourceAnchor,
+      fallbackSide: fallback.sourceSide,
+      otherRect: targetNode.rect,
+      isSource: true,
+    })
+    const tgt = resolveAnchorGeometry({
+      kind: tgtKind,
+      rect: targetNode.rect,
+      handleId: edge.targetHandle,
+      anchor: edge.targetAnchor,
+      fallbackSide: fallback.targetSide,
+      otherRect: sourceNode.rect,
+      isSource: false,
+    })
     const sourcePos = sideHandleToFlowPosition(src.side)
     const targetPos = sideHandleToFlowPosition(tgt.side)
+    const avoidObstacles = normalizeEdgeAvoidObstacles(edge.avoidObstacles)
+    const layer = normalizeEdgeLayer(edge.layer)
 
     let edgePath = ''
     let defaultLabelX = (src.point.x + tgt.point.x) / 2
@@ -462,7 +480,9 @@ export function buildExportScene(params: {
         defaultLabelX = layout.labelX
         defaultLabelY = layout.labelY
       } else {
-        const obstacles = allObstacles.filter((o) => o.id !== edge.source && o.id !== edge.target)
+        const obstacles = avoidObstacles
+          ? allObstacles.filter((o) => o.id !== edge.source && o.id !== edge.target)
+          : []
         const orthParams = {
           sourceX: src.point.x,
           sourceY: src.point.y,
@@ -472,7 +492,7 @@ export function buildExportScene(params: {
           targetPosition: targetPos,
           rounded,
         }
-        const routed = routeAroundObstacles(orthParams, obstacles)
+        const routed = obstacles.length > 0 ? routeAroundObstacles(orthParams, obstacles) : null
         if (routed && routed.points.length >= 2) {
           const layout = buildOrthogonalLayoutFromPoints(routed.points, orthParams)
           edgePath = layout.path
@@ -489,12 +509,17 @@ export function buildExportScene(params: {
 
     const direction = normalizeEdgeDirection(edge.direction)
     const strokeWidth = normalizeEdgeStrokeWidth(edge.strokeWidth)
+    const strokeOpacity = normalizeEdgeStrokeOpacity(edge.strokeOpacity)
+    const strokeFinish = normalizeEdgeStrokeFinish(edge.strokeFinish)
     const strokePattern = normalizeEdgeStrokePattern(edge.strokePattern)
     const strokeDasharray = getEdgeStrokeDasharray(strokePattern, strokeWidth)
     const strokeLinecap = getEdgeStrokeLinecap(strokePattern)
     const markerSize = getEdgeMarkerSize(strokeWidth)
     const strokeColor = normalizeHexColor(edge.color) ?? DEFAULT_EDGE_COLOR
     const polyline = sampleSvgPath(edgePath, 32)
+    const renderPath = resolveEdgeRenderPath(edge.id, edgePath, polyline, strokeFinish, strokeWidth)
+    const normalizedLabelTypography = normalizeEdgeLabelTypography(edge.labelTypography)
+    const labelFontFamily = getEdgeLabelFontFamily(edge.labelTypography)
     const label = edge.label.trim()
     let labelPoint: { x: number; y: number } | null = null
     let labelBox: ExportRect | null = null
@@ -507,15 +532,19 @@ export function buildExportScene(params: {
         position: edge.labelPosition as EdgeLabelPosition | undefined,
       })
       labelPoint = { x: resolved.x, y: resolved.y }
-      labelBox = estimateLabelBox(label, labelPoint)
+      labelBox = estimateLabelBox(label, labelPoint, normalizedLabelTypography.fontSize)
     }
 
     exportedEdges.push({
       record: edge,
       path: edgePath,
+      renderPath,
       polyline,
       strokeColor,
       strokeWidth,
+      strokeOpacity,
+      strokeFinish,
+      layer,
       strokePattern,
       strokeDasharray,
       strokeLinecap,
@@ -524,6 +553,9 @@ export function buildExportScene(params: {
       showEndArrow: hasEndArrow(direction),
       markerSize,
       label,
+      labelFontFamily,
+      labelFontSize: normalizedLabelTypography.fontSize,
+      labelMarks: normalizedLabelTypography.marks,
       labelPoint,
       labelBox,
     })
@@ -598,11 +630,16 @@ export async function loadExportAssets(
 
   try {
     if (typeof document !== 'undefined' && document.fonts?.ready) {
-      const families = new Set(scope.nodes.flatMap(({ data }) =>
-        data.typography
-          ? [noteFontFamily(data.typography.titleFontId), noteFontFamily(data.typography.bodyFontId)]
-          : [],
-      ))
+      const families = new Set([
+        ...scope.nodes.flatMap(({ data }) =>
+          data.typography
+            ? [noteFontFamily(data.typography.titleFontId), noteFontFamily(data.typography.bodyFontId)]
+            : [],
+        ),
+        ...scope.edges.flatMap((edge) =>
+          edge.labelTypography?.fontId ? [noteFontFamily(edge.labelTypography.fontId)] : [],
+        ),
+      ])
       await Promise.all([...families].flatMap((family) =>
         ['400', '700', 'italic 400', 'italic 700'].map((style) => document.fonts.load(`${style} 14px ${family}`).catch(() => [])),
       ))

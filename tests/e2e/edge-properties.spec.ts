@@ -220,7 +220,7 @@ test.describe('F07.1 — Propriedades de conexão, direções e persistência', 
     await expect(panel).toBeVisible();
     await expectEndpoints(panel, sourceTitle, targetTitle);
 
-    await panel.getByLabel('Rótulo').fill(edgeLabel);
+    await panel.getByLabel('Rótulo', { exact: true }).fill(edgeLabel);
     await expect(edgeLabelLocator(page, edgeLabel)).toBeVisible();
 
     const descriptionInput = panel.getByLabel('Descrição');
@@ -248,7 +248,7 @@ test.describe('F07.1 — Propriedades de conexão, direções e persistência', 
 
       panel = await selectEdgeByLabel(page, edgeLabel);
       await expectEndpoints(panel, sourceTitle, targetTitle);
-      await expect(panel.getByLabel('Rótulo')).toHaveValue(edgeLabel);
+      await expect(panel.getByLabel('Rótulo', { exact: true })).toHaveValue(edgeLabel);
       await expect(panel.getByLabel('Descrição')).toHaveValue(edgeDescription);
       await expect(panel.getByLabel('Código hexadecimal da cor')).toHaveValue(edgeColor);
       await expect(panel.getByRole('radio', { name: directionCase.radioLabel })).toHaveAttribute(
@@ -322,7 +322,7 @@ test.describe('F07.1 — Propriedades de conexão, direções e persistência', 
 
         const restoredPanel = await selectEdgeByLabel(isolatedPage, edgeLabel);
         await expectEndpoints(restoredPanel, sourceTitle, targetTitle);
-        await expect(restoredPanel.getByLabel('Rótulo')).toHaveValue(edgeLabel);
+        await expect(restoredPanel.getByLabel('Rótulo', { exact: true })).toHaveValue(edgeLabel);
         await expect(restoredPanel.getByLabel('Descrição')).toHaveValue(edgeDescription);
         await expect(restoredPanel.getByLabel('Código hexadecimal da cor')).toHaveValue(edgeColor);
         await expect(

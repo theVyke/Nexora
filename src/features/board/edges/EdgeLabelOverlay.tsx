@@ -11,6 +11,8 @@ import {
 } from 'react'
 import { EdgeLabelRenderer, useReactFlow } from '@xyflow/react'
 import { RotateCcw } from 'lucide-react'
+import type { EdgeLabelTypography } from '../../../core/domain/canvas'
+import { getEdgeLabelFontFamily, normalizeEdgeLabelTypography } from './edgeStyle'
 import type { FlowPoint } from './orthogonalGeometry'
 import {
   areEdgeLabelPositionsEqual,
@@ -23,6 +25,7 @@ import {
 export type EdgeLabelOverlayProps = {
   edgeId: string
   label: string
+  labelTypography?: EdgeLabelTypography | undefined
   selected: boolean
   polyline: readonly FlowPoint[]
   defaultX: number
@@ -50,6 +53,7 @@ const KEYBOARD_OFFSET_STEP_LARGE = 20
 export function EdgeLabelOverlay({
   edgeId,
   label,
+  labelTypography,
   selected,
   polyline,
   defaultX,
@@ -304,6 +308,15 @@ export function EdgeLabelOverlay({
     [canReposition, defaultX, defaultY, edgeId, endSession, normalizedStored],
   )
 
+  const resolvedTypography = normalizeEdgeLabelTypography(labelTypography)
+  const labelStyle = {
+    fontFamily: getEdgeLabelFontFamily(labelTypography),
+    fontSize: `${resolvedTypography.fontSize}px`,
+    fontWeight: resolvedTypography.marks.includes('bold') ? 700 : 500,
+    fontStyle: resolvedTypography.marks.includes('italic') ? 'italic' : 'normal',
+    textDecoration: resolvedTypography.marks.includes('strike') ? 'line-through' : 'none',
+  } as const
+
   const percentAlong = Math.round((activePosition?.t ?? 0.5) * 100)
   const offsetUnits = Math.round(activePosition?.offset ?? 0)
   const ariaLabel = canReposition
@@ -339,6 +352,7 @@ export function EdgeLabelOverlay({
           onDoubleClick={handleDoubleClick}
           onKeyDown={handleKeyDown}
           onClick={canReposition ? (event) => event.stopPropagation() : undefined}
+          style={labelStyle}
         >
           <span>{label}</span>
         </div>

@@ -2,8 +2,15 @@ import './ReconnectHandles.css'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useReactFlow, useStore } from '@xyflow/react'
-import type { EdgeRecord, Position } from '../../../core/domain/canvas'
+import type { EdgeAnchor, EdgeRecord, Position, ShapeKind } from '../../../core/domain/canvas'
 import { isGroupNodeId } from '../types'
+import {
+  createInternalAnchorFromPointer,
+  createPerimeterAnchorFromPointer,
+  PERIMETER_SNAP_THRESHOLD_PX,
+  projectPointOntoContour,
+} from './anchorGeometry'
+import type { ShapeRect } from './shapeGeometry'
 
 export type ReconnectEnd = 'source' | 'target'
 
@@ -18,6 +25,7 @@ export type ReconnectHandlesProps = {
     end: ReconnectEnd,
     nodeId: string,
     handle: string,
+    anchor?: EdgeAnchor,
   ) => void
 }
 
@@ -25,7 +33,8 @@ type HoveredHandle = {
   nodeId: string
   handle: string
   anchor: Position
-  element: HTMLElement
+  customAnchor?: EdgeAnchor
+  element: HTMLElement | null
 }
 
 type DragPreview = {
@@ -150,9 +159,9 @@ export function ReconnectHandles({
   }, [cancelDrag, record.id])
 
   const findValidHandleAt = useCallback(
-    (clientX: number, clientY: number, session: DragSession): HoveredHandle | null => {
-      // 1. Prioriza handle real diretamente sob o ponteiro
-      if (typeof document.elementsFromPoint === 'function') {
+    (clientX: number, clientY: number, session: DragSession, altKey = false): HoveredHandle | null => {
+      // 1. Prioriza handle real diretamente sob o ponteiro (exceto quando Alt força âncora interna)
+      if (!altKey && typeof document.elementsFromPoint === 'function') {
         try {
           const stack = document.elementsFromPoint(clientX, clientY)
           for (const el of stack) {
@@ -184,42 +193,115 @@ export function ReconnectHandles({
         }
       }
 
-      // 2. Busca handle válido mais próximo dentro do raio ergonômico na tela
-      let best: HoveredHandle | null = null
-      let bestDistance = Infinity
+      // 2. Busca handle válido mais próximo dentro do raio ergonômico na tela (se não for Alt)
+      if (!altKey) {
+        let best: HoveredHandle | null = null
+        let bestDistance = Infinity
 
-      for (const handleEl of session.markedHandles) {
-        const info = readHandleInfo(handleEl)
-        if (!info || !session.validNodeIds.has(info.nodeId)) {
-          continue
-        }
-        const rect = handleEl.getBoundingClientRect()
-        if (rect.width === 0 && rect.height === 0) {
-          continue
-        }
-        const centerX = rect.left + rect.width / 2
-        const centerY = rect.top + rect.height / 2
-        const distance = Math.hypot(clientX - centerX, clientY - centerY)
-        const withinBox =
-          clientX >= rect.left - 4 &&
-          clientX <= rect.right + 4 &&
-          clientY >= rect.top - 4 &&
-          clientY <= rect.bottom + 4
-
-        if ((withinBox || distance <= SNAP_RADIUS_PX) && distance < bestDistance) {
-          bestDistance = distance
-          best = {
-            nodeId: info.nodeId,
-            handle: info.handle,
-            anchor: reactFlow.screenToFlowPosition({ x: centerX, y: centerY }),
-            element: handleEl,
+        for (const handleEl of session.markedHandles) {
+          const info = readHandleInfo(handleEl)
+          if (!info || !session.validNodeIds.has(info.nodeId)) {
+            continue
           }
+          const rect = handleEl.getBoundingClientRect()
+          if (rect.width === 0 && rect.height === 0) {
+            continue
+          }
+          const centerX = rect.left + rect.width / 2
+          const centerY = rect.top + rect.height / 2
+          const distance = Math.hypot(clientX - centerX, clientY - centerY)
+          const withinBox =
+            clientX >= rect.left - 4 &&
+            clientX <= rect.right + 4 &&
+            clientY >= rect.top - 4 &&
+            clientY <= rect.bottom + 4
+
+          if ((withinBox || distance <= SNAP_RADIUS_PX) && distance < bestDistance) {
+            bestDistance = distance
+            best = {
+              nodeId: info.nodeId,
+              handle: info.handle,
+              anchor: reactFlow.screenToFlowPosition({ x: centerX, y: centerY }),
+              element: handleEl,
+            }
+          }
+        }
+
+        if (best) {
+          return best
         }
       }
 
-      return best
+      // 3. Âncora livre no perímetro ou interna sobre qualquer cartão válido
+      const pointerFlow = reactFlow.screenToFlowPosition({ x: clientX, y: clientY })
+      const allNodes = reactFlow.getNodes()
+      const currentZoom = zoom > 0 ? zoom : 1
+      const snapPx = PERIMETER_SNAP_THRESHOLD_PX / currentZoom
+      const internalThresholdPx = (PERIMETER_SNAP_THRESHOLD_PX + 10) / currentZoom
+
+      for (let i = allNodes.length - 1; i >= 0; i -= 1) {
+        const node = allNodes[i]
+        if (!node || !session.validNodeIds.has(node.id)) {
+          continue
+        }
+        const width = node.measured?.width ?? node.width ?? (node.data as { record?: { width?: number } })?.record?.width ?? 0
+        const height = node.measured?.height ?? node.height ?? (node.data as { record?: { height?: number } })?.record?.height ?? 0
+        if (width <= 0 || height <= 0) {
+          continue
+        }
+        const rect: ShapeRect = {
+          x: node.position.x,
+          y: node.position.y,
+          width,
+          height,
+        }
+        const pad = 10 / currentZoom
+        const insideExpanded =
+          pointerFlow.x >= rect.x - pad &&
+          pointerFlow.x <= rect.x + rect.width + pad &&
+          pointerFlow.y >= rect.y - pad &&
+          pointerFlow.y <= rect.y + rect.height + pad
+        if (!insideExpanded) {
+          continue
+        }
+
+        const rawKind =
+          node.type === 'shape'
+            ? (node.data as { record?: { data?: { kind?: unknown } } })?.record?.data?.kind
+            : 'rectangle'
+        const kind: ShapeKind = rawKind === 'circle' || rawKind === 'triangle' ? rawKind : 'rectangle'
+
+        const strictlyInside =
+          pointerFlow.x >= rect.x &&
+          pointerFlow.x <= rect.x + rect.width &&
+          pointerFlow.y >= rect.y &&
+          pointerFlow.y <= rect.y + rect.height
+
+        const projected = projectPointOntoContour(kind, rect, pointerFlow)
+        if (altKey || (strictlyInside && projected.distance > internalThresholdPx)) {
+          const internal = createInternalAnchorFromPointer(rect, pointerFlow)
+          return {
+            nodeId: node.id,
+            handle: internal.side,
+            anchor: internal.point,
+            customAnchor: internal.anchor,
+            element: null,
+          }
+        }
+
+        const perimeter = createPerimeterAnchorFromPointer(kind, rect, pointerFlow, snapPx)
+        return {
+          nodeId: node.id,
+          handle: perimeter.side,
+          anchor: perimeter.point,
+          customAnchor: perimeter.anchor,
+          element: null,
+        }
+      }
+
+      return null
     },
-    [reactFlow],
+    [reactFlow, zoom],
   )
 
   const updateActiveHandleHighlight = useCallback(
@@ -308,7 +390,12 @@ export function ReconnectHandles({
           x: moveEvent.clientX,
           y: moveEvent.clientY,
         })
-        const hovered = findValidHandleAt(moveEvent.clientX, moveEvent.clientY, session)
+        const hovered = findValidHandleAt(
+          moveEvent.clientX,
+          moveEvent.clientY,
+          session,
+          moveEvent.altKey,
+        )
         updateActiveHandleHighlight(session, hovered?.element ?? null)
         setDragPreview({
           end: session.end,
@@ -322,12 +409,19 @@ export function ReconnectHandles({
         if (!session || !matchesPointer(session, upEvent)) {
           return
         }
-        const droppedTarget = findValidHandleAt(upEvent.clientX, upEvent.clientY, session)
+        const droppedTarget = findValidHandleAt(
+          upEvent.clientX,
+          upEvent.clientY,
+          session,
+          upEvent.altKey,
+        )
         const activeRecord = recordRef.current
         const currentNodeId =
           session.end === 'source' ? activeRecord.source : activeRecord.target
         const currentHandle =
           session.end === 'source' ? activeRecord.sourceHandle : activeRecord.targetHandle
+        const currentAnchor =
+          session.end === 'source' ? activeRecord.sourceAnchor : activeRecord.targetAnchor
 
         sessionRef.current = null
         session.cleanup()
@@ -337,10 +431,13 @@ export function ReconnectHandles({
         if (!droppedTarget) {
           return
         }
+        const sameCustomAnchor =
+          JSON.stringify(currentAnchor ?? null) === JSON.stringify(droppedTarget.customAnchor ?? null)
         if (
           droppedTarget.nodeId === currentNodeId &&
           currentHandle !== undefined &&
-          droppedTarget.handle === currentHandle
+          droppedTarget.handle === currentHandle &&
+          sameCustomAnchor
         ) {
           return
         }
@@ -349,6 +446,7 @@ export function ReconnectHandles({
           session.end,
           droppedTarget.nodeId,
           droppedTarget.handle,
+          droppedTarget.customAnchor,
         )
       }
 

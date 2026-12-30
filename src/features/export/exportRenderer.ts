@@ -531,6 +531,7 @@ function drawEdge(ctx: CanvasRenderingContext2D, edge: ExportedEdge, isLight: bo
   if (!edge.path) return
 
   ctx.save()
+  ctx.globalAlpha = edge.strokeOpacity
   ctx.strokeStyle = edge.strokeColor
   ctx.lineWidth = edge.strokeWidth
   ctx.lineCap = edge.strokeLinecap
@@ -545,7 +546,7 @@ function drawEdge(ctx: CanvasRenderingContext2D, edge: ExportedEdge, isLight: bo
     }
   }
 
-  const path2d = new Path2D(edge.path)
+  const path2d = new Path2D(edge.renderPath || edge.path)
   ctx.stroke(path2d)
   ctx.setLineDash([])
 
@@ -580,15 +581,23 @@ function drawEdge(ctx: CanvasRenderingContext2D, edge: ExportedEdge, isLight: bo
     }
   }
 
+  ctx.globalAlpha = 1
+
   if (edge.label && edge.labelPoint) {
-    ctx.font = `500 12px ${FONT_SANS}`
+    const isBold = edge.labelMarks.includes('bold')
+    const isItalic = edge.labelMarks.includes('italic')
+    const isStrike = edge.labelMarks.includes('strike')
+    const fontSize = edge.labelFontSize || 12
+    const fontWeight = isBold ? 700 : 500
+    const fontStyle = isItalic ? 'italic' : 'normal'
+    ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${edge.labelFontFamily || FONT_SANS}`
     const textW = ctx.measureText(edge.label).width
-    const pillW = Math.min(240, textW + 18)
-    const pillH = 24
+    const pillW = Math.min(360, textW + 18)
+    const pillH = Math.max(24, Math.round(fontSize * 1.8 + 4))
     const px = edge.labelPoint.x - pillW / 2
     const py = edge.labelPoint.y - pillH / 2
 
-    drawRoundedRectPath(ctx, px, py, pillW, pillH, 12)
+    drawRoundedRectPath(ctx, px, py, pillW, pillH, Math.min(12, pillH / 2))
     ctx.fillStyle = isLight ? '#FFFFFF' : '#262625'
     ctx.fill()
     ctx.strokeStyle = isLight ? '#D2CFC6' : '#3A3A39'
@@ -599,6 +608,15 @@ function drawEdge(ctx: CanvasRenderingContext2D, edge: ExportedEdge, isLight: bo
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'center'
     ctx.fillText(edge.label, edge.labelPoint.x, edge.labelPoint.y + 0.5, pillW - 12)
+    if (isStrike) {
+      const drawnW = Math.min(textW, pillW - 12)
+      ctx.beginPath()
+      ctx.strokeStyle = ctx.fillStyle
+      ctx.lineWidth = Math.max(1, fontSize / 12)
+      ctx.moveTo(edge.labelPoint.x - drawnW / 2, edge.labelPoint.y)
+      ctx.lineTo(edge.labelPoint.x + drawnW / 2, edge.labelPoint.y)
+      ctx.stroke()
+    }
   }
 
   ctx.restore()
@@ -1138,7 +1156,14 @@ export function renderSceneRegion(
     drawGroup(ctx, group, isLight)
   }
 
-  // 2. Nós ordenados por zIndex com desempate estável
+  // 2. Relações atrás dos cartões (padrão)
+  for (const edge of scene.edges) {
+    if (edge.layer !== 'above') {
+      drawEdge(ctx, edge, isLight)
+    }
+  }
+
+  // 3. Nós ordenados por zIndex com desempate estável
   const sortedNodes = scene.nodes
     .map((item, index) => ({ item, index }))
     .sort((a, b) => a.item.record.zIndex - b.item.record.zIndex || a.index - b.index)
@@ -1163,9 +1188,11 @@ export function renderSceneRegion(
     }
   }
 
-  // 3. Relações e rótulos
+  // 4. Relações explicitamente configuradas acima dos cartões
   for (const edge of scene.edges) {
-    drawEdge(ctx, edge, isLight)
+    if (edge.layer === 'above') {
+      drawEdge(ctx, edge, isLight)
+    }
   }
 
   ctx.restore()

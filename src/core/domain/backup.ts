@@ -673,6 +673,8 @@ export function remapWorkspaceBackup(
       target: nodeIdMap.get(edge.target)!,
       ...(edge.bezierControls ? { bezierControls: structuredClone(edge.bezierControls) } : {}),
       ...(edge.manualRoute !== undefined ? { manualRoute: structuredClone(edge.manualRoute) } : {}),
+      ...(edge.sourceAnchor ? { sourceAnchor: { ...edge.sourceAnchor } } : {}),
+      ...(edge.targetAnchor ? { targetAnchor: { ...edge.targetAnchor } } : {}),
     }))
 
     return {

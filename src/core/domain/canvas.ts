@@ -262,6 +262,30 @@ export const manualRouteSchema = bendSchema.extend({
   bends: z.array(bendSchema).optional(),
 })
 
+export const edgeStrokeFinishSchema = z.enum(['clean', 'hand-drawn'])
+export type EdgeStrokeFinish = z.infer<typeof edgeStrokeFinishSchema>
+
+export const edgeAnchorModeSchema = z.enum(['auto', 'fixed', 'perimeter', 'internal'])
+export type EdgeAnchorMode = z.infer<typeof edgeAnchorModeSchema>
+
+export const edgeAnchorSchema = z.object({
+  mode: edgeAnchorModeSchema,
+  x: z.number().finite().min(0).max(1).optional(),
+  y: z.number().finite().min(0).max(1).optional(),
+  side: z.enum(['top', 'right', 'bottom', 'left']).optional(),
+}).strict()
+export type EdgeAnchor = z.infer<typeof edgeAnchorSchema>
+
+export const edgeLayerSchema = z.enum(['behind', 'above'])
+export type EdgeLayer = z.infer<typeof edgeLayerSchema>
+
+export const edgeLabelTypographySchema = z.object({
+  fontId: z.string().min(1).optional(),
+  fontSize: z.number().int().min(10).max(100).optional(),
+  marks: z.array(titleMarkSchema).optional(),
+}).strict()
+export type EdgeLabelTypography = z.infer<typeof edgeLabelTypographySchema>
+
 export const edgeAppearanceFields = {
   bezierControls: z.object({
     source: positionSchema.strict().optional(),
@@ -270,6 +294,13 @@ export const edgeAppearanceFields = {
   direction: z.enum(['none', 'forward', 'reverse', 'both']),
   strokeWidth: z.number().finite().min(0.5).max(8).optional(),
   strokePattern: z.enum(['solid', 'dashed', 'dotted']).optional(),
+  strokeOpacity: z.number().finite().min(0).max(1).optional(),
+  strokeFinish: edgeStrokeFinishSchema.optional(),
+  sourceAnchor: edgeAnchorSchema.optional(),
+  targetAnchor: edgeAnchorSchema.optional(),
+  avoidObstacles: z.boolean().optional(),
+  layer: edgeLayerSchema.optional(),
+  labelTypography: edgeLabelTypographySchema.optional(),
   labelPosition: z.object({
     t: z.number().finite().min(0).max(1),
     offset: z.number().finite(),

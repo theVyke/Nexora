@@ -32,15 +32,21 @@ import {
 import {
   applyAppearancePreferences,
   getBloomStrength,
+  getDefaultEdgeAnchorMode,
+  getDefaultEdgePath,
   getThemePreference,
   setBloomStrength,
   setConfirmDeletion,
+  setDefaultEdgeAnchorMode,
+  setDefaultEdgePath,
   setOpenPropertiesOnSelection,
   setReduceMotion,
   setThemePreference,
   shouldConfirmDeletion,
   shouldOpenPropertiesOnSelection,
   shouldReduceMotion,
+  type EdgeAnchorModePreference,
+  type EdgePathPreference,
   type ThemePreference,
 } from './editorPreferences';
 import '../dashboard/dashboard.css';
@@ -58,6 +64,18 @@ const THEME_OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string }> = 
   { value: 'dark', label: 'Escuro' },
   { value: 'light', label: 'Claro' },
   { value: 'system', label: 'Sistema' },
+];
+
+const EDGE_PATH_OPTIONS: ReadonlyArray<{ value: EdgePathPreference; label: string }> = [
+  { value: 'bezier', label: 'Bézier' },
+  { value: 'rounded', label: 'Arredondado' },
+  { value: 'orthogonal', label: 'Ortogonal' },
+  { value: 'straight', label: 'Reta' },
+];
+
+const EDGE_ANCHOR_MODE_OPTIONS: ReadonlyArray<{ value: EdgeAnchorModePreference; label: string }> = [
+  { value: 'auto', label: 'Automático' },
+  { value: 'fixed', label: 'Fixo' },
 ];
 
 const FOCUSABLE_SELECTOR = [
@@ -108,6 +126,10 @@ export function SettingsDialog({
   const editorSectionId = useId();
   const editorOptionId = useId();
   const editorNoteId = useId();
+  const edgePathGroupName = useId();
+  const edgePathNoteId = useId();
+  const edgeAnchorModeGroupName = useId();
+  const edgeAnchorModeNoteId = useId();
   const sectionId = useId();
   const checkboxId = useId();
   const noteId = useId();
@@ -137,6 +159,12 @@ export function SettingsDialog({
   );
   const [openProperties, setOpenProperties] = useState(() =>
     shouldOpenPropertiesOnSelection(demo),
+  );
+  const [defaultEdgePath, setDefaultEdgePathState] = useState<EdgePathPreference>(() =>
+    getDefaultEdgePath(demo),
+  );
+  const [defaultEdgeAnchorMode, setDefaultEdgeAnchorModeState] = useState<EdgeAnchorModePreference>(() =>
+    getDefaultEdgeAnchorMode(demo),
   );
   const [applying, setApplying] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
@@ -538,6 +566,72 @@ export function SettingsDialog({
                 </span>
               </span>
             </label>
+
+            <fieldset className="deletion-settings-dialog__fieldset" aria-describedby={edgePathNoteId}>
+              <legend className="deletion-settings-dialog__legend">Trajeto padrão de novas conexões</legend>
+              <div
+                className="deletion-settings-dialog__theme-grid"
+                style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
+              >
+                {EDGE_PATH_OPTIONS.map((option) => (
+                  <label
+                    key={option.value}
+                    className="deletion-settings-dialog__theme-option"
+                    data-selected={defaultEdgePath === option.value ? 'true' : 'false'}
+                  >
+                    <input
+                      type="radio"
+                      name={edgePathGroupName}
+                      value={option.value}
+                      className="deletion-settings-dialog__theme-radio"
+                      checked={defaultEdgePath === option.value}
+                      onChange={() => {
+                        setDefaultEdgePathState(option.value);
+                        setDefaultEdgePath(option.value, demo);
+                        setSavedFeedback('Preferência salva.');
+                      }}
+                    />
+                    <span>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+              <p id={edgePathNoteId} className="deletion-settings-dialog__note">
+                Define o tipo inicial ao criar novas setas. Conexões existentes não são alteradas.
+              </p>
+            </fieldset>
+
+            <fieldset className="deletion-settings-dialog__fieldset" aria-describedby={edgeAnchorModeNoteId}>
+              <legend className="deletion-settings-dialog__legend">Ancoragem padrão de novas conexões</legend>
+              <div
+                className="deletion-settings-dialog__theme-grid"
+                style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
+              >
+                {EDGE_ANCHOR_MODE_OPTIONS.map((option) => (
+                  <label
+                    key={option.value}
+                    className="deletion-settings-dialog__theme-option"
+                    data-selected={defaultEdgeAnchorMode === option.value ? 'true' : 'false'}
+                  >
+                    <input
+                      type="radio"
+                      name={edgeAnchorModeGroupName}
+                      value={option.value}
+                      className="deletion-settings-dialog__theme-radio"
+                      checked={defaultEdgeAnchorMode === option.value}
+                      onChange={() => {
+                        setDefaultEdgeAnchorModeState(option.value);
+                        setDefaultEdgeAnchorMode(option.value, demo);
+                        setSavedFeedback('Preferência salva.');
+                      }}
+                    />
+                    <span>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+              <p id={edgeAnchorModeNoteId} className="deletion-settings-dialog__note">
+                No modo automático, novas setas ajustam os lados ao mover cartões. Âncoras manuais e internas são preservadas.
+              </p>
+            </fieldset>
           </section>
 
           <section className="deletion-settings-dialog__section" aria-labelledby={sectionId}>

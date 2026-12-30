@@ -3,11 +3,27 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  Bold,
+  Italic,
   Minus,
   RotateCcw,
+  Strikethrough,
   Trash2,
   X,
 } from 'lucide-react';
+import type {
+  EdgeAnchor,
+  EdgeAnchorMode,
+  EdgeLabelTypography,
+  EdgeLayer,
+  EdgeStrokeFinish,
+  TitleMark,
+} from '@/core/domain/canvas';
+import {
+  NOTE_FONT_SIZE_MAX,
+  NOTE_FONT_SIZE_MIN,
+  noteFonts,
+} from '@/core/domain/noteFonts';
 import './relations.css';
 
 export type EdgeStrokePattern = 'solid' | 'dashed' | 'dotted';
@@ -16,6 +32,9 @@ export const DEFAULT_EDGE_STROKE_WIDTH = 1.5;
 export const MIN_EDGE_STROKE_WIDTH = 0.5;
 export const MAX_EDGE_STROKE_WIDTH = 8;
 export const DEFAULT_EDGE_STROKE_PATTERN: EdgeStrokePattern = 'solid';
+export const DEFAULT_EDGE_STROKE_OPACITY = 1;
+export const DEFAULT_EDGE_STROKE_FINISH: EdgeStrokeFinish = 'clean';
+export const DEFAULT_EDGE_LABEL_FONT_SIZE = 12;
 
 export type EdgeStyle = {
   label: string;
@@ -25,6 +44,13 @@ export type EdgeStyle = {
   direction: 'none' | 'forward' | 'reverse' | 'both';
   strokeWidth?: number;
   strokePattern?: EdgeStrokePattern;
+  strokeOpacity?: number;
+  strokeFinish?: EdgeStrokeFinish;
+  sourceAnchor?: EdgeAnchor;
+  targetAnchor?: EdgeAnchor;
+  avoidObstacles?: boolean;
+  layer?: EdgeLayer;
+  labelTypography?: EdgeLabelTypography;
 };
 
 export type ConnectionInspectorProps = {
@@ -33,6 +59,7 @@ export type ConnectionInspectorProps = {
   value: EdgeStyle;
   onChange: (value: EdgeStyle) => void;
   onPreviewWidth?: (width: number | null) => void;
+  onPreviewOpacity?: (opacity: number | null) => void;
   onPreviewColor?: (color: string | null) => void;
   onDelete: () => void;
   onClose: () => void;
@@ -98,6 +125,14 @@ const STROKE_PATTERN_OPTIONS: readonly {
   { value: 'dotted', label: 'Pontilhado', dashArray: '1.5 3' },
 ];
 
+const STROKE_FINISH_OPTIONS: readonly {
+  value: EdgeStrokeFinish;
+  label: string;
+}[] = [
+  { value: 'clean', label: 'Convencional' },
+  { value: 'hand-drawn', label: 'Desenhado' },
+];
+
 const RANGE_COMMIT_KEYS = new Set([
   'ArrowLeft',
   'ArrowRight',
@@ -127,12 +162,20 @@ function formatStrokeWidth(width: number): string {
   return Number.isInteger(width) ? `${width} px` : `${width.toFixed(1).replace('.', ',')} px`;
 }
 
+function normalizeStrokeOpacity(raw: number | undefined): number {
+  if (raw === undefined || !Number.isFinite(raw)) {
+    return DEFAULT_EDGE_STROKE_OPACITY;
+  }
+  return Math.round(Math.min(1, Math.max(0, raw)) * 100) / 100;
+}
+
 export function ConnectionInspector({
   source,
   target,
   value,
   onChange,
   onPreviewWidth,
+  onPreviewOpacity,
   onPreviewColor,
   onDelete,
   onClose,
@@ -143,19 +186,31 @@ export function ConnectionInspector({
   const labelInputId = useId();
   const descriptionInputId = useId();
   const widthInputId = useId();
+  const opacityInputId = useId();
+  const labelFontId = useId();
+  const labelFontSizeId = useId();
   const hexInputId = useId();
   const colorPickerId = useId();
 
   const committedDescription = value.description ?? '';
   const committedWidth = normalizeStrokeWidth(value.strokeWidth);
+  const committedOpacity = normalizeStrokeOpacity(value.strokeOpacity);
   const currentPattern: EdgeStrokePattern = value.strokePattern ?? DEFAULT_EDGE_STROKE_PATTERN;
+  const currentFinish: EdgeStrokeFinish = value.strokeFinish ?? DEFAULT_EDGE_STROKE_FINISH;
+  const currentLabelFontId = value.labelTypography?.fontId ?? noteFonts[0].id;
+  const currentLabelFontSize = value.labelTypography?.fontSize ?? DEFAULT_EDGE_LABEL_FONT_SIZE;
+  const currentLabelMarks: TitleMark[] = value.labelTypography?.marks ?? [];
 
   const [descriptionDraft, setDescriptionDraft] = useState<string>(() => committedDescription);
   const [hexDraft, setHexDraft] = useState<string>(() => value.color.toUpperCase());
   const [colorPreview, setColorPreview] = useState<string | null>(null);
   const [widthDraft, setWidthDraft] = useState<number | null>(null);
+  const [opacityDraft, setOpacityDraft] = useState<number | null>(null);
+  const [labelSizeDraft, setLabelSizeDraft] = useState<string>(() => String(currentLabelFontSize));
 
   const widthDraftRef = useRef<number | null>(null);
+  const opacityDraftRef = useRef<number | null>(null);
+  const opacityPointerCleanupRef = useRef<(() => void) | null>(null);
   const colorPreviewRef = useRef<string | null>(null);
   colorPreviewRef.current = colorPreview;
   const pointerCleanupRef = useRef<(() => void) | null>(null);
@@ -165,10 +220,14 @@ export function ConnectionInspector({
   onChangeRef.current = onChange;
   const onPreviewWidthRef = useRef(onPreviewWidth);
   onPreviewWidthRef.current = onPreviewWidth;
+  const onPreviewOpacityRef = useRef(onPreviewOpacity);
+  onPreviewOpacityRef.current = onPreviewOpacity;
   const onPreviewColorRef = useRef(onPreviewColor);
   onPreviewColorRef.current = onPreviewColor;
 
   const displayedWidth = widthDraft ?? committedWidth;
+  const displayedOpacity = opacityDraft ?? committedOpacity;
+  const displayedOpacityPercent = Math.round(displayedOpacity * 100);
 
   useEffect(() => {
     setDescriptionDraft(value.description ?? '');
@@ -184,12 +243,27 @@ export function ConnectionInspector({
   }, [value.strokeWidth]);
 
   useEffect(() => {
+    opacityDraftRef.current = null;
+    setOpacityDraft(null);
+  }, [value.strokeOpacity]);
+
+  useEffect(() => {
+    setLabelSizeDraft(String(value.labelTypography?.fontSize ?? DEFAULT_EDGE_LABEL_FONT_SIZE));
+  }, [value.labelTypography?.fontSize]);
+
+  useEffect(() => {
     return () => {
       pointerCleanupRef.current?.();
       pointerCleanupRef.current = null;
+      opacityPointerCleanupRef.current?.();
+      opacityPointerCleanupRef.current = null;
       if (widthDraftRef.current !== null) {
         widthDraftRef.current = null;
         onPreviewWidthRef.current?.(null);
+      }
+      if (opacityDraftRef.current !== null) {
+        opacityDraftRef.current = null;
+        onPreviewOpacityRef.current?.(null);
       }
       if (colorPreviewRef.current !== null) {
         colorPreviewRef.current = null;
@@ -281,6 +355,108 @@ export function ConnectionInspector({
     if (committedWidth !== DEFAULT_EDGE_STROKE_WIDTH || value.strokeWidth !== undefined) {
       onChange({ ...value, strokeWidth: DEFAULT_EDGE_STROKE_WIDTH });
     }
+  };
+
+  const commitOpacityDraft = useCallback(() => {
+    opacityPointerCleanupRef.current?.();
+    opacityPointerCleanupRef.current = null;
+    const pending = opacityDraftRef.current;
+    if (pending === null) {
+      return;
+    }
+    opacityDraftRef.current = null;
+    setOpacityDraft(null);
+    onPreviewOpacityRef.current?.(null);
+
+    const currentCommitted = normalizeStrokeOpacity(valueRef.current.strokeOpacity);
+    if (pending !== currentCommitted) {
+      onChangeRef.current({ ...valueRef.current, strokeOpacity: pending });
+    }
+  }, []);
+
+  const cancelOpacityDraft = useCallback(() => {
+    opacityPointerCleanupRef.current?.();
+    opacityPointerCleanupRef.current = null;
+    if (opacityDraftRef.current === null) {
+      return;
+    }
+    opacityDraftRef.current = null;
+    setOpacityDraft(null);
+    onPreviewOpacityRef.current?.(null);
+  }, []);
+
+  const handleOpacityPointerDown = () => {
+    opacityPointerCleanupRef.current?.();
+    const handlePointerUp = () => commitOpacityDraft();
+    const handlePointerCancel = () => cancelOpacityDraft();
+    window.addEventListener('pointerup', handlePointerUp, { once: true });
+    window.addEventListener('pointercancel', handlePointerCancel, { once: true });
+    opacityPointerCleanupRef.current = () => {
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  };
+
+  const handleOpacityChange = (rawValue: string) => {
+    const nextOpacity = normalizeStrokeOpacity(Number(rawValue) / 100);
+    opacityDraftRef.current = nextOpacity;
+    setOpacityDraft(nextOpacity);
+    onPreviewOpacity?.(nextOpacity);
+  };
+
+  const handleOpacityKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
+    if (event.key === 'Escape' && opacityDraftRef.current !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelOpacityDraft();
+      return;
+    }
+    if (event.key === 'Enter' && opacityDraftRef.current !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      commitOpacityDraft();
+    }
+  };
+
+  const handleOpacityKeyUp = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (RANGE_COMMIT_KEYS.has(event.key) && opacityDraftRef.current !== null) {
+      commitOpacityDraft();
+    }
+  };
+
+  const commitLabelFontSize = () => {
+    const parsed = Number.parseInt(labelSizeDraft, 10);
+    if (!Number.isFinite(parsed)) {
+      setLabelSizeDraft(String(currentLabelFontSize));
+      return;
+    }
+    const clamped = Math.min(NOTE_FONT_SIZE_MAX, Math.max(NOTE_FONT_SIZE_MIN, parsed));
+    setLabelSizeDraft(String(clamped));
+    if (clamped !== currentLabelFontSize) {
+      onChange({
+        ...value,
+        labelTypography: {
+          ...value.labelTypography,
+          fontSize: clamped,
+        },
+      });
+    }
+  };
+
+  const toggleLabelMark = (mark: TitleMark) => {
+    const nextMarks = currentLabelMarks.includes(mark)
+      ? currentLabelMarks.filter((m) => m !== mark)
+      : [...currentLabelMarks, mark];
+    onChange({
+      ...value,
+      labelTypography: {
+        ...value.labelTypography,
+        marks: nextMarks,
+      },
+    });
   };
 
   const commitDescription = () => {
@@ -593,6 +769,136 @@ export function ConnectionInspector({
         </div>
       </fieldset>
 
+      <div className="nx-rel-field">
+        <div className="nx-rel-label-row">
+          <label htmlFor={opacityInputId} className="nx-rel-label">
+            Opacidade do traço
+          </label>
+          <span className="nx-rel-range-value" aria-live="polite">
+            {displayedOpacityPercent}%
+          </span>
+        </div>
+        <input
+          id={opacityInputId}
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          className="nx-rel-range"
+          aria-label="Opacidade do traço"
+          aria-valuetext={`${displayedOpacityPercent}%`}
+          value={displayedOpacityPercent}
+          onPointerDown={handleOpacityPointerDown}
+          onChange={(event) => handleOpacityChange(event.target.value)}
+          onPointerUp={commitOpacityDraft}
+          onKeyDown={handleOpacityKeyDown}
+          onKeyUp={handleOpacityKeyUp}
+          onBlur={commitOpacityDraft}
+        />
+      </div>
+
+      <fieldset className="nx-rel-field">
+        <legend className="nx-rel-label">Acabamento</legend>
+        <div className="nx-rel-option-grid" role="radiogroup" aria-label="Acabamento da seta">
+          {STROKE_FINISH_OPTIONS.map((option) => {
+            const isSelected = currentFinish === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className="nx-rel-option-btn"
+                onClick={() => onChange({ ...value, strokeFinish: option.value })}
+              >
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <fieldset className="nx-rel-field">
+        <legend className="nx-rel-label">Tipografia do rótulo</legend>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <label htmlFor={labelFontId} className="sr-only">Fonte do rótulo</label>
+          <select
+            id={labelFontId}
+            className="nx-rel-input"
+            aria-label="Fonte do rótulo"
+            value={currentLabelFontId}
+            onChange={(event) =>
+              onChange({
+                ...value,
+                labelTypography: {
+                  ...value.labelTypography,
+                  fontId: event.target.value,
+                },
+              })
+            }
+          >
+            {noteFonts.map((font) => (
+              <option key={font.id} value={font.id}>
+                {font.label}
+              </option>
+            ))}
+          </select>
+          <label htmlFor={labelFontSizeId} className="sr-only">Tamanho do rótulo</label>
+          <input
+            id={labelFontSizeId}
+            type="number"
+            min={NOTE_FONT_SIZE_MIN}
+            max={NOTE_FONT_SIZE_MAX}
+            className="nx-rel-input"
+            style={{ width: '68px', flexShrink: 0 }}
+            aria-label="Tamanho do rótulo"
+            value={labelSizeDraft}
+            onChange={(event) => setLabelSizeDraft(event.target.value)}
+            onBlur={commitLabelFontSize}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.stopPropagation();
+                commitLabelFontSize();
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                setLabelSizeDraft(String(currentLabelFontSize));
+              }
+            }}
+          />
+        </div>
+        <div className="nx-rel-option-grid nx-rel-option-grid-3" role="group" aria-label="Formatação do rótulo" style={{ marginTop: '6px' }}>
+          <button
+            type="button"
+            className="nx-rel-option-btn"
+            aria-label="Negrito no rótulo"
+            aria-pressed={currentLabelMarks.includes('bold')}
+            onClick={() => toggleLabelMark('bold')}
+          >
+            <Bold size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="nx-rel-option-btn"
+            aria-label="Itálico no rótulo"
+            aria-pressed={currentLabelMarks.includes('italic')}
+            onClick={() => toggleLabelMark('italic')}
+          >
+            <Italic size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="nx-rel-option-btn"
+            aria-label="Riscado no rótulo"
+            aria-pressed={currentLabelMarks.includes('strike')}
+            onClick={() => toggleLabelMark('strike')}
+          >
+            <Strikethrough size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      </fieldset>
+
       <div
         className="nx-rel-field"
         onBlur={(event) => {
@@ -667,6 +973,135 @@ export function ConnectionInspector({
           })}
         </div>
       </div>
+
+      <div className="nx-rel-field">
+        <span className="nx-rel-label">Camada ao cruzar cartões</span>
+        <div className="nx-rel-option-grid" role="radiogroup" aria-label="Camada da seta">
+          {([
+            { value: 'behind' as const, label: 'Atrás' },
+            { value: 'above' as const, label: 'Acima' },
+          ]).map((opt) => {
+            const currentLayer: EdgeLayer = value.layer === 'above' ? 'above' : 'behind';
+            const isActive = currentLayer === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                className="nx-rel-option-btn"
+                data-active={isActive ? 'true' : 'false'}
+                onClick={() => onChange({ ...value, layer: opt.value })}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {(value.path === 'orthogonal' || value.path === 'rounded') && (
+        <div className="nx-rel-field">
+          <label className="nx-rel-label" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              aria-label="Desviar de obstáculos"
+              checked={value.avoidObstacles !== false}
+              onChange={(event) => onChange({ ...value, avoidObstacles: event.target.checked })}
+            />
+            <span>Desviar de obstáculos</span>
+          </label>
+        </div>
+      )}
+
+      {([
+        { end: 'source' as const, title: 'Ancoragem da origem', anchor: value.sourceAnchor, field: 'sourceAnchor' as const },
+        { end: 'target' as const, title: 'Ancoragem do destino', anchor: value.targetAnchor, field: 'targetAnchor' as const },
+      ]).map(({ end, title, anchor, field }) => {
+        const mode: EdgeAnchorMode = anchor?.mode ?? 'fixed';
+        const hasCoords = mode === 'perimeter' || mode === 'internal';
+        const xPct = Math.round(((anchor?.x ?? 0.5) * 100));
+        const yPct = Math.round(((anchor?.y ?? 0.5) * 100));
+        const setMode = (nextMode: EdgeAnchorMode) => {
+          const nextAnchor: EdgeAnchor =
+            nextMode === 'perimeter' || nextMode === 'internal'
+              ? {
+                  mode: nextMode,
+                  x: anchor?.x ?? 0.5,
+                  y: anchor?.y ?? 0.5,
+                  ...(anchor?.side ? { side: anchor.side } : {}),
+                }
+              : { mode: nextMode };
+          onChange({ ...value, [field]: nextAnchor });
+        };
+        const setCoord = (axis: 'x' | 'y', raw: string) => {
+          const parsed = Number(raw);
+          if (!Number.isFinite(parsed)) return;
+          const clamped = Math.max(0, Math.min(100, Math.round(parsed)));
+          const nextAnchor: EdgeAnchor = {
+            mode,
+            x: axis === 'x' ? clamped / 100 : (anchor?.x ?? 0.5),
+            y: axis === 'y' ? clamped / 100 : (anchor?.y ?? 0.5),
+            ...(anchor?.side ? { side: anchor.side } : {}),
+          };
+          onChange({ ...value, [field]: nextAnchor });
+        };
+        return (
+          <fieldset key={end} className="nx-rel-field" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="nx-rel-label">{title}</legend>
+            <div className="nx-rel-option-grid" role="radiogroup" aria-label={title}>
+              {([
+                { value: 'auto' as const, label: 'Auto' },
+                { value: 'fixed' as const, label: 'Fixo' },
+                { value: 'perimeter' as const, label: 'Perímetro' },
+                { value: 'internal' as const, label: 'Interno' },
+              ]).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === opt.value}
+                  className="nx-rel-option-btn"
+                  data-active={mode === opt.value ? 'true' : 'false'}
+                  onClick={() => setMode(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {hasCoords && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '6px' }}>
+                <label className="nx-rel-label" style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <span>X (%)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    className="nx-rel-input"
+                    aria-label={`${title} X (%)`}
+                    value={xPct}
+                    onChange={(event) => setCoord('x', event.target.value)}
+                  />
+                </label>
+                <label className="nx-rel-label" style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <span>Y (%)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    className="nx-rel-input"
+                    aria-label={`${title} Y (%)`}
+                    value={yPct}
+                    onChange={(event) => setCoord('y', event.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+          </fieldset>
+        );
+      })}
 
       <div className="nx-rel-divider" role="separator" />
 

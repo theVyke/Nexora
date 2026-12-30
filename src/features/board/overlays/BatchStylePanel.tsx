@@ -42,6 +42,15 @@ import {
   MAX_EDGE_STROKE_WIDTH,
   MIN_EDGE_STROKE_WIDTH,
 } from '../../relations/ConnectionInspector'
+import {
+  DEFAULT_EDGE_LABEL_FONT_ID,
+  DEFAULT_EDGE_LABEL_FONT_SIZE,
+  DEFAULT_EDGE_STROKE_FINISH,
+  DEFAULT_EDGE_STROKE_OPACITY,
+  normalizeEdgeLabelTypography,
+  normalizeEdgeStrokeFinish,
+  normalizeEdgeStrokeOpacity,
+} from '../edges/edgeStyle'
 import './BatchStylePanel.css'
 
 const NODE_TYPE_LABELS: Record<NodeTypeKey, string> = {
@@ -700,16 +709,46 @@ export function EdgeBatchStylePanel({
 }: EdgeBatchPanelProps) {
   const headingId = useId()
   const widthId = useId()
+  const opacityId = useId()
+  const labelFontId = useId()
+  const labelSizeId = useId()
   const hexId = useId()
 
   const colorState = sharedValue(edges.map((e) => e.color.toUpperCase()))
   const widthState = sharedValue(edges.map((e) => e.strokeWidth ?? DEFAULT_EDGE_STROKE_WIDTH))
+  const opacityState = sharedValue(
+    edges.map((e) => Math.round(normalizeEdgeStrokeOpacity(e.strokeOpacity ?? DEFAULT_EDGE_STROKE_OPACITY) * 100)),
+  )
+  const finishState = sharedValue(
+    edges.map((e) => normalizeEdgeStrokeFinish(e.strokeFinish ?? DEFAULT_EDGE_STROKE_FINISH)),
+  )
+  const labelFontState = sharedValue(
+    edges.map((e) => normalizeEdgeLabelTypography(e.labelTypography).fontId),
+  )
+  const labelSizeState = sharedValue(
+    edges.map((e) => normalizeEdgeLabelTypography(e.labelTypography).fontSize),
+  )
+  const labelBoldState = sharedValue(
+    edges.map((e) => normalizeEdgeLabelTypography(e.labelTypography).marks.includes('bold')),
+  )
+  const labelItalicState = sharedValue(
+    edges.map((e) => normalizeEdgeLabelTypography(e.labelTypography).marks.includes('italic')),
+  )
+  const labelStrikeState = sharedValue(
+    edges.map((e) => normalizeEdgeLabelTypography(e.labelTypography).marks.includes('strike')),
+  )
   const pathState = sharedValue(edges.map((e) => e.path))
   const directionState = sharedValue(edges.map((e) => e.direction))
   const patternState = sharedValue(edges.map((e) => e.strokePattern ?? DEFAULT_EDGE_STROKE_PATTERN))
 
   const [hexDraft, setHexDraft] = useState('')
   const [widthDraft, setWidthDraft] = useState<number | null>(null)
+  const [opacityDraft, setOpacityDraft] = useState<number | null>(null)
+  const [labelSizeDraft, setLabelSizeDraft] = useState('')
+
+  const toggleBatchLabelMark = (mark: TitleMark, allEnabled: boolean) => {
+    onApply({ labelMarkToggle: { mark, enabled: !allEnabled } })
+  }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
@@ -903,6 +942,152 @@ export function EdgeBatchStylePanel({
               <span>{opt.label}</span>
             </button>
           ))}
+        </div>
+      </fieldset>
+
+      <div className="nx-batch-field">
+        <div className="nx-batch-row-head">
+          <label htmlFor={opacityId} className="nx-batch-label">
+            Opacidade do traço
+          </label>
+          <span className="nx-batch-value">
+            {opacityDraft !== null
+              ? `${opacityDraft}%`
+              : opacityState.mixed
+                ? 'Misto'
+                : `${opacityState.value ?? 100}%`}
+          </span>
+        </div>
+        <BatchRangeInput
+          id={opacityId}
+          min={0}
+          max={100}
+          step={5}
+          className="nx-batch-range"
+          value={opacityState.value ?? 100}
+          onDraftChange={setOpacityDraft}
+          onCommit={(nextPercent) => onApply({ strokeOpacity: nextPercent / 100 })}
+        />
+      </div>
+
+      <fieldset className="nx-batch-field">
+        <div className="nx-batch-row-head">
+          <legend className="nx-batch-label">Acabamento</legend>
+          {finishState.mixed && <span className="nx-batch-mixed">Misto</span>}
+        </div>
+        <div className="nx-batch-grid" role="group" aria-label="Acabamento em lote">
+          {(
+            [
+              { value: 'clean', label: 'Convencional' },
+              { value: 'hand-drawn', label: 'Desenhado' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className="nx-batch-option-btn"
+              aria-pressed={!finishState.mixed && finishState.value === opt.value}
+              onClick={() => onApply({ strokeFinish: opt.value })}
+            >
+              <span>{opt.label}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="nx-batch-field">
+        <div className="nx-batch-row-head">
+          <legend className="nx-batch-label">Tipografia do rótulo</legend>
+          {(labelFontState.mixed ||
+            labelSizeState.mixed ||
+            labelBoldState.mixed ||
+            labelItalicState.mixed ||
+            labelStrikeState.mixed) && <span className="nx-batch-mixed">Misto</span>}
+        </div>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <select
+            id={labelFontId}
+            aria-label="Fonte do rótulo em lote"
+            className="nx-batch-input"
+            value={labelFontState.mixed ? '' : (labelFontState.value ?? DEFAULT_EDGE_LABEL_FONT_ID)}
+            onChange={(event) => {
+              if (event.target.value) {
+                onApply({ labelTypography: { fontId: event.target.value } })
+              }
+            }}
+          >
+            {labelFontState.mixed && <option value="">Várias fontes…</option>}
+            {noteFonts.map((font) => (
+              <option key={font.id} value={font.id}>
+                {font.label}
+              </option>
+            ))}
+          </select>
+          <input
+            id={labelSizeId}
+            type="number"
+            min={NOTE_FONT_SIZE_MIN}
+            max={NOTE_FONT_SIZE_MAX}
+            aria-label="Tamanho do rótulo em lote"
+            className="nx-batch-input"
+            style={{ width: '68px', flexShrink: 0 }}
+            placeholder={labelSizeState.mixed ? 'Misto' : String(labelSizeState.value ?? DEFAULT_EDGE_LABEL_FONT_SIZE)}
+            value={labelSizeDraft}
+            onChange={(event) => setLabelSizeDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                const parsed = Number.parseInt(labelSizeDraft, 10)
+                if (Number.isFinite(parsed)) {
+                  event.preventDefault()
+                  const clamped = Math.min(NOTE_FONT_SIZE_MAX, Math.max(NOTE_FONT_SIZE_MIN, parsed))
+                  onApply({ labelTypography: { fontSize: clamped } })
+                  setLabelSizeDraft('')
+                }
+              }
+            }}
+            onBlur={() => {
+              const parsed = Number.parseInt(labelSizeDraft, 10)
+              if (Number.isFinite(parsed)) {
+                const clamped = Math.min(NOTE_FONT_SIZE_MAX, Math.max(NOTE_FONT_SIZE_MIN, parsed))
+                onApply({ labelTypography: { fontSize: clamped } })
+                setLabelSizeDraft('')
+              }
+            }}
+          />
+        </div>
+        <div
+          className="nx-batch-grid nx-batch-grid-3"
+          role="group"
+          aria-label="Formatação do rótulo em lote"
+          style={{ marginTop: '6px' }}
+        >
+          <button
+            type="button"
+            className="nx-batch-option-btn"
+            aria-label="Negrito no rótulo em lote"
+            aria-pressed={!labelBoldState.mixed && Boolean(labelBoldState.value)}
+            onClick={() => toggleBatchLabelMark('bold', !labelBoldState.mixed && Boolean(labelBoldState.value))}
+          >
+            <Bold size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="nx-batch-option-btn"
+            aria-label="Itálico no rótulo em lote"
+            aria-pressed={!labelItalicState.mixed && Boolean(labelItalicState.value)}
+            onClick={() => toggleBatchLabelMark('italic', !labelItalicState.mixed && Boolean(labelItalicState.value))}
+          >
+            <Italic size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="nx-batch-option-btn"
+            aria-label="Riscado no rótulo em lote"
+            aria-pressed={!labelStrikeState.mixed && Boolean(labelStrikeState.value)}
+            onClick={() => toggleBatchLabelMark('strike', !labelStrikeState.mixed && Boolean(labelStrikeState.value))}
+          >
+            <Strikethrough size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
         </div>
       </fieldset>
     </aside>

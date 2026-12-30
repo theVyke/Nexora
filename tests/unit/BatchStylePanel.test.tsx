@@ -201,8 +201,8 @@ describe('NodeBatchStylePanel — tipografia, estilo e alinhamento', () => {
   })
 })
 
-describe('EdgeBatchStylePanel — cobertura atual sem contrato de opacidade/tipografia de rótulo', () => {
-  it('não expõe controles de opacidade nem tipografia do rótulo enquanto o modelo de seta não os suporta', () => {
+describe('EdgeBatchStylePanel — opacidade, acabamento e tipografia de rótulo (B6 parte 1)', () => {
+  it('expõe controles de opacidade do traço, acabamento e tipografia do rótulo em lote', () => {
     render(
       <EdgeBatchStylePanel
         edges={[makeEdge('e1'), makeEdge('e2')]}
@@ -211,8 +211,9 @@ describe('EdgeBatchStylePanel — cobertura atual sem contrato de opacidade/tipo
       />,
     )
 
-    expect(screen.queryByLabelText(/opacidade/i)).toBeNull()
-    expect(screen.queryByLabelText(/fonte/i)).toBeNull()
-    expect(screen.queryByLabelText(/tamanho/i)).toBeNull()
+    expect(screen.getByLabelText(/opacidade/i)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Desenhado' })).toBeTruthy()
+    expect(screen.getByLabelText(/fonte do rótulo/i)).toBeTruthy()
+    expect(screen.getByLabelText(/tamanho do rótulo/i)).toBeTruthy()
   })
 })

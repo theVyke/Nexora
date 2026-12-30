@@ -26,7 +26,13 @@ type BooleanPreference =
   | 'openPropertiesOnSelection'
   | 'reducedMotion'
   | 'snapEnabled';
-type PreferenceName = BooleanPreference | 'theme' | 'bloomStrength' | 'defaultNodeStyles';
+type PreferenceName = BooleanPreference | 'theme' | 'bloomStrength' | 'defaultNodeStyles' | 'defaultEdgePath' | 'defaultEdgeAnchorMode';
+
+export type EdgePathPreference = 'bezier' | 'rounded' | 'orthogonal' | 'straight';
+export const DEFAULT_EDGE_PATH: EdgePathPreference = 'bezier';
+
+export type EdgeAnchorModePreference = 'auto' | 'fixed';
+export const DEFAULT_EDGE_ANCHOR_MODE: EdgeAnchorModePreference = 'auto';
 
 const memoryFallback = new Map<string, string>();
 const appearanceListeners = new Set<() => void>();
@@ -239,6 +245,30 @@ export function setGlobalDefaultStyle(
   }
   writeRaw('defaultNodeStyles', JSON.stringify(current), demo);
   return current;
+}
+
+export function getDefaultEdgePath(demo = false): EdgePathPreference {
+  const raw = readRaw('defaultEdgePath', demo);
+  if (raw === 'bezier' || raw === 'rounded' || raw === 'orthogonal' || raw === 'straight') {
+    return raw;
+  }
+  return DEFAULT_EDGE_PATH;
+}
+
+export function setDefaultEdgePath(path: EdgePathPreference, demo = false): void {
+  writeRaw('defaultEdgePath', path, demo);
+}
+
+export function getDefaultEdgeAnchorMode(demo = false): EdgeAnchorModePreference {
+  const raw = readRaw('defaultEdgeAnchorMode', demo);
+  if (raw === 'auto' || raw === 'fixed') {
+    return raw;
+  }
+  return DEFAULT_EDGE_ANCHOR_MODE;
+}
+
+export function setDefaultEdgeAnchorMode(mode: EdgeAnchorModePreference, demo = false): void {
+  writeRaw('defaultEdgeAnchorMode', mode, demo);
 }
 
 export function isDemoPathname(pathname: string): boolean {

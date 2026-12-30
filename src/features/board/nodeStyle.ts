@@ -378,9 +378,28 @@ export type NodeStyleBatchPatch = {
   height?: number
 }
 
+import {
+  areEdgeLabelTypographiesEqual,
+  cleanEdgeLabelTypography,
+  normalizeEdgeStrokeFinish,
+  normalizeEdgeStrokeOpacity,
+} from './edges/edgeStyle'
+
 export type EdgeStyleBatchPatch = Partial<
-  Pick<EdgeRecord, 'color' | 'path' | 'direction' | 'strokeWidth' | 'strokePattern'>
->
+  Pick<
+    EdgeRecord,
+    | 'color'
+    | 'path'
+    | 'direction'
+    | 'strokeWidth'
+    | 'strokePattern'
+    | 'strokeOpacity'
+    | 'strokeFinish'
+    | 'labelTypography'
+  >
+> & {
+  labelMarkToggle?: { mark: TitleMark; enabled: boolean }
+}
 
 function cloneTypography(typography: CardTypography | undefined): CardTypography | undefined {
   if (!typography) return undefined
@@ -897,6 +916,58 @@ export function applyEdgeStyleBatch<
     if (patch.strokePattern !== undefined && patch.strokePattern !== updated.strokePattern) {
       updated = { ...updated, strokePattern: patch.strokePattern }
       edgeChanged = true
+    }
+    if ('strokeOpacity' in patch && patch.strokeOpacity !== undefined && Number.isFinite(patch.strokeOpacity)) {
+      const nextOpacity = normalizeEdgeStrokeOpacity(patch.strokeOpacity)
+      if (nextOpacity !== updated.strokeOpacity) {
+        updated = { ...updated, strokeOpacity: nextOpacity }
+        edgeChanged = true
+      }
+    }
+    if ('strokeFinish' in patch && patch.strokeFinish !== undefined) {
+      const nextFinish = normalizeEdgeStrokeFinish(patch.strokeFinish)
+      if (nextFinish !== updated.strokeFinish) {
+        updated = { ...updated, strokeFinish: nextFinish }
+        edgeChanged = true
+      }
+    }
+    if ('labelTypography' in patch && patch.labelTypography !== undefined) {
+      const mergedTypography = cleanEdgeLabelTypography({
+        ...updated.labelTypography,
+        ...patch.labelTypography,
+      })
+      if (!areEdgeLabelTypographiesEqual(updated.labelTypography, mergedTypography)) {
+        if (mergedTypography) {
+          updated = { ...updated, labelTypography: mergedTypography }
+        } else {
+          const rest = { ...updated }
+          delete rest.labelTypography
+          updated = rest
+        }
+        edgeChanged = true
+      }
+    }
+    if (patch.labelMarkToggle) {
+      const { mark, enabled } = patch.labelMarkToggle
+      const currentMarks = updated.labelTypography?.marks ?? []
+      const hasMark = currentMarks.includes(mark)
+      if (enabled !== hasMark) {
+        const nextMarks = enabled
+          ? [...currentMarks, mark]
+          : currentMarks.filter((m) => m !== mark)
+        const nextTypography = cleanEdgeLabelTypography({
+          ...updated.labelTypography,
+          marks: nextMarks,
+        })
+        if (nextTypography) {
+          updated = { ...updated, labelTypography: nextTypography }
+        } else {
+          const rest = { ...updated }
+          delete rest.labelTypography
+          updated = rest
+        }
+        edgeChanged = true
+      }
     }
 
     if (!edgeChanged) {

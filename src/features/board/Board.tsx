@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   Background,
   BackgroundVariant,
+  ConnectionLineType,
   ConnectionMode,
   ReactFlow,
   ReactFlowProvider,
@@ -20,6 +21,7 @@ import {
 import type { JSONContent } from '@tiptap/react'
 import {
   richTextDocument,
+  type EdgeAnchor,
   type EdgeRecord,
   type NodeRecord,
   type NodeStyle,
@@ -71,6 +73,8 @@ import {
   type SnapGuide,
 } from './snapping'
 import {
+  getDefaultEdgeAnchorMode,
+  getDefaultEdgePath,
   isSnapEnabled,
   setConfirmDeletion,
   setSnapEnabled,
@@ -79,6 +83,12 @@ import {
   getGlobalDefaultStyles,
   setGlobalDefaultStyle,
 } from '../settings/editorPreferences'
+import {
+  areEdgeLabelTypographiesEqual,
+  cleanEdgeLabelTypography,
+  normalizeEdgeStrokeFinish,
+  normalizeEdgeStrokeOpacity,
+} from './edges/edgeStyle'
 import {
   applyEdgeStyleBatch,
   applyExtractedNodeStyle,
@@ -331,6 +341,10 @@ function BoardCanvas({
     edgeId: string
     width: number
   } | null>(null)
+  const [edgeOpacityPreview, setEdgeOpacityPreview] = useState<{
+    edgeId: string
+    opacity: number
+  } | null>(null)
   const [edgeColorPreview, setEdgeColorPreview] = useState<{ edgeId: string; color: string } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -431,6 +445,9 @@ function BoardCanvas({
 
   useEffect(() => {
     setEdgeWidthPreview((prev) =>
+      prev && prev.edgeId === selectedEdgeId ? prev : null,
+    )
+    setEdgeOpacityPreview((prev) =>
       prev && prev.edgeId === selectedEdgeId ? prev : null,
     )
     setEdgeColorPreview((prev) =>
@@ -669,6 +686,8 @@ function BoardCanvas({
       }
 
       const autoHandles = chooseHandlesBetween(sourceNode, targetNode)
+      const demo = isDemoSnapshot(snapshot)
+      const defaultAnchorMode = getDefaultEdgeAnchorMode(demo)
       const now = Date.now()
       const nextEdge: EdgeRecord = {
         id: createId('rel'),
@@ -677,8 +696,17 @@ function BoardCanvas({
         target: targetId,
         sourceHandle: sourceHandle ?? autoHandles.sourceHandle,
         targetHandle: targetHandle ?? autoHandles.targetHandle,
+        ...(defaultAnchorMode === 'auto'
+          ? {
+              sourceAnchor: { mode: 'auto' as const },
+              targetAnchor: { mode: 'auto' as const },
+            }
+          : {
+              sourceAnchor: { mode: 'fixed' as const },
+              targetAnchor: { mode: 'fixed' as const },
+            }),
         label: '',
-        path: 'rounded',
+        path: getDefaultEdgePath(demo),
         direction: 'none',
         color: '#878783',
         createdAt: now,
@@ -2716,15 +2744,18 @@ function BoardCanvas({
     nodeStylePreview,
   ])
 
-  const handleReconnect = useCallback((id: string, end: 'source' | 'target', nodeId: string, handle: string) => {
-    const current = snapshotRef.current
-    try {
-      const next = reconnectEndpoint(current, id, end, nodeId, handle)
-      if (next !== current) onCommit(next)
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Não foi possível mover a ponta.')
-    }
-  }, [onCommit, showNotice])
+  const handleReconnect = useCallback(
+    (id: string, end: 'source' | 'target', nodeId: string, handle: string, anchor?: EdgeAnchor) => {
+      const current = snapshotRef.current
+      try {
+        const next = reconnectEndpoint(current, id, end, nodeId, handle, anchor)
+        if (next !== current) onCommit(next)
+      } catch (error) {
+        showNotice(error instanceof Error ? error.message : 'Não foi possível mover a ponta.')
+      }
+    },
+    [onCommit, showNotice],
+  )
 
   const handleRoute = useCallback((id: string, route: EdgeRecord['manualRoute']) => {
     const current = snapshotRef.current
@@ -2799,9 +2830,15 @@ function BoardCanvas({
       : snapshot.edges
     return edges.map((edgeRecord) => {
       const width = edgeWidthPreview?.edgeId === edgeRecord.id ? edgeWidthPreview.width : undefined
+      const opacity = edgeOpacityPreview?.edgeId === edgeRecord.id ? edgeOpacityPreview.opacity : undefined
       const color = edgeColorPreview?.edgeId === edgeRecord.id ? edgeColorPreview.color : undefined
-      const record = width !== undefined || color !== undefined
-        ? { ...edgeRecord, ...(width !== undefined ? { strokeWidth: width } : {}), ...(color !== undefined ? { color } : {}) }
+      const record = width !== undefined || opacity !== undefined || color !== undefined
+        ? {
+            ...edgeRecord,
+            ...(width !== undefined ? { strokeWidth: width } : {}),
+            ...(opacity !== undefined ? { strokeOpacity: opacity } : {}),
+            ...(color !== undefined ? { color } : {}),
+          }
         : edgeRecord
       return {
         id: record.id,
@@ -2827,6 +2864,7 @@ function BoardCanvas({
     selectedEdgeId,
     selectedEdgeIds,
     edgeWidthPreview,
+    edgeOpacityPreview,
     edgeColorPreview,
     handleReconnect,
     handleRoute,
@@ -3172,12 +3210,7 @@ function BoardCanvas({
   const handleEdgeUpdate = useCallback(
     (edgeId: string, style: EdgeStyle) => {
       const current = snapshotRef.current
-      const existing = current.edges.find((edge) => edge.id === edgeId) as
-        | (EdgeRecord & {
-            strokeWidth?: number
-            strokePattern?: 'solid' | 'dashed' | 'dotted'
-          })
-        | undefined
+      const existing = current.edges.find((edge) => edge.id === edgeId)
       if (!existing) {
         return
       }
@@ -3190,6 +3223,29 @@ function BoardCanvas({
           : existing.strokeWidth
       const nextStrokePattern =
         'strokePattern' in style ? style.strokePattern : existing.strokePattern
+      const nextStrokeOpacity =
+        'strokeOpacity' in style
+          ? style.strokeOpacity !== undefined && Number.isFinite(style.strokeOpacity)
+            ? normalizeEdgeStrokeOpacity(style.strokeOpacity)
+            : undefined
+          : existing.strokeOpacity
+      const nextStrokeFinish =
+        'strokeFinish' in style
+          ? style.strokeFinish !== undefined
+            ? normalizeEdgeStrokeFinish(style.strokeFinish)
+            : undefined
+          : existing.strokeFinish
+      const nextLabelTypography =
+        'labelTypography' in style
+          ? cleanEdgeLabelTypography(style.labelTypography)
+          : existing.labelTypography
+      const nextSourceAnchor =
+        'sourceAnchor' in style ? style.sourceAnchor : existing.sourceAnchor
+      const nextTargetAnchor =
+        'targetAnchor' in style ? style.targetAnchor : existing.targetAnchor
+      const nextAvoidObstacles =
+        'avoidObstacles' in style ? style.avoidObstacles : existing.avoidObstacles
+      const nextLayer = 'layer' in style ? style.layer : existing.layer
 
       const hasChange =
         existing.label !== style.label ||
@@ -3198,7 +3254,14 @@ function BoardCanvas({
         existing.color !== style.color ||
         existing.direction !== style.direction ||
         existing.strokeWidth !== nextStrokeWidth ||
-        existing.strokePattern !== nextStrokePattern
+        existing.strokePattern !== nextStrokePattern ||
+        existing.strokeOpacity !== nextStrokeOpacity ||
+        existing.strokeFinish !== nextStrokeFinish ||
+        existing.avoidObstacles !== nextAvoidObstacles ||
+        existing.layer !== nextLayer ||
+        JSON.stringify(existing.sourceAnchor ?? null) !== JSON.stringify(nextSourceAnchor ?? null) ||
+        JSON.stringify(existing.targetAnchor ?? null) !== JSON.stringify(nextTargetAnchor ?? null) ||
+        !areEdgeLabelTypographiesEqual(existing.labelTypography, nextLabelTypography)
 
       if (!hasChange) {
         return
@@ -3211,7 +3274,7 @@ function BoardCanvas({
           if (edge.id !== edgeId) {
             return edge
           }
-          const updated = {
+          const updated: EdgeRecord = {
             ...edge,
             label: style.label,
             description: nextDescription,
@@ -3219,9 +3282,6 @@ function BoardCanvas({
             color: style.color,
             direction: style.direction,
             updatedAt: now,
-          } as EdgeRecord & {
-            strokeWidth?: number
-            strokePattern?: 'solid' | 'dashed' | 'dotted'
           }
           if ('strokeWidth' in style) {
             if (nextStrokeWidth !== undefined) {
@@ -3237,6 +3297,55 @@ function BoardCanvas({
               delete updated.strokePattern
             }
           }
+          if ('strokeOpacity' in style) {
+            if (nextStrokeOpacity !== undefined) {
+              updated.strokeOpacity = nextStrokeOpacity
+            } else {
+              delete updated.strokeOpacity
+            }
+          }
+          if ('strokeFinish' in style) {
+            if (nextStrokeFinish !== undefined) {
+              updated.strokeFinish = nextStrokeFinish
+            } else {
+              delete updated.strokeFinish
+            }
+          }
+          if ('labelTypography' in style) {
+            if (nextLabelTypography !== undefined) {
+              updated.labelTypography = nextLabelTypography
+            } else {
+              delete updated.labelTypography
+            }
+          }
+          if ('sourceAnchor' in style) {
+            if (nextSourceAnchor !== undefined) {
+              updated.sourceAnchor = { ...nextSourceAnchor }
+            } else {
+              delete updated.sourceAnchor
+            }
+          }
+          if ('targetAnchor' in style) {
+            if (nextTargetAnchor !== undefined) {
+              updated.targetAnchor = { ...nextTargetAnchor }
+            } else {
+              delete updated.targetAnchor
+            }
+          }
+          if ('avoidObstacles' in style) {
+            if (nextAvoidObstacles !== undefined) {
+              updated.avoidObstacles = nextAvoidObstacles
+            } else {
+              delete updated.avoidObstacles
+            }
+          }
+          if ('layer' in style) {
+            if (nextLayer !== undefined) {
+              updated.layer = nextLayer
+            } else {
+              delete updated.layer
+            }
+          }
           return updated
         }),
       })
@@ -3248,6 +3357,7 @@ function BoardCanvas({
     (edgeId: string) => {
       const current = snapshotRef.current
       setEdgeWidthPreview((prev) => (prev?.edgeId === edgeId ? null : prev))
+      setEdgeOpacityPreview((prev) => (prev?.edgeId === edgeId ? null : prev))
       setEdgeColorPreview((prev) => (prev?.edgeId === edgeId ? null : prev))
       onCommit({
         ...current,
@@ -3943,20 +4053,29 @@ function BoardCanvas({
     >
 
 
-      {connectPreviewLine && (
-        <svg className="nexora-connect-preview" aria-hidden="true">
-          <line
-            x1={connectPreviewLine.x1}
-            y1={connectPreviewLine.y1}
-            x2={connectPreviewLine.x2}
-            y2={connectPreviewLine.y2}
-            stroke="#EF4E03"
-            strokeWidth="1.5"
-            strokeDasharray="6 4"
-            strokeLinecap="round"
-          />
-        </svg>
-      )}
+      {connectPreviewLine && (() => {
+        const defaultPath = getDefaultEdgePath(isDemoSnapshot(snapshot))
+        const { x1, y1, x2, y2 } = connectPreviewLine
+        const midX = (x1 + x2) / 2
+        const previewD =
+          defaultPath === 'bezier'
+            ? `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`
+            : defaultPath === 'orthogonal' || defaultPath === 'rounded'
+              ? `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`
+              : `M ${x1} ${y1} L ${x2} ${y2}`
+        return (
+          <svg className="nexora-connect-preview" aria-hidden="true">
+            <path
+              d={previewD}
+              fill="none"
+              stroke="#EF4E03"
+              strokeWidth="1.5"
+              strokeDasharray="6 4"
+              strokeLinecap="round"
+            />
+          </svg>
+        )
+      })()}
 
       <ReactFlow<BoardNode, BoardEdgeType>
         nodes={flowNodes}
@@ -3968,6 +4087,13 @@ function BoardCanvas({
         maxZoom={MAX_ZOOM}
         onlyRenderVisibleElements={isVirtualized}
         connectionMode={ConnectionMode.Loose}
+        connectionLineType={(() => {
+          const pref = getDefaultEdgePath(isDemoSnapshot(snapshot))
+          if (pref === 'straight') return ConnectionLineType.Straight
+          if (pref === 'rounded') return ConnectionLineType.SmoothStep
+          if (pref === 'orthogonal') return ConnectionLineType.Step
+          return ConnectionLineType.Bezier
+        })()}
         connectionLineStyle={{
           stroke: '#EF4E03',
           strokeWidth: 1.5,
@@ -4208,20 +4334,32 @@ function BoardCanvas({
               path: selectedEdge.path,
               color: selectedEdge.color,
               direction: selectedEdge.direction,
-              ...((selectedEdge as EdgeRecord & { strokeWidth?: number }).strokeWidth !== undefined
-                ? {
-                    strokeWidth: (selectedEdge as EdgeRecord & { strokeWidth?: number })
-                      .strokeWidth,
-                  }
+              ...(selectedEdge.strokeWidth !== undefined
+                ? { strokeWidth: selectedEdge.strokeWidth }
                 : {}),
-              ...((
-                selectedEdge as EdgeRecord & { strokePattern?: 'solid' | 'dashed' | 'dotted' }
-              ).strokePattern !== undefined
-                ? {
-                    strokePattern: (
-                      selectedEdge as EdgeRecord & { strokePattern?: 'solid' | 'dashed' | 'dotted' }
-                    ).strokePattern,
-                  }
+              ...(selectedEdge.strokePattern !== undefined
+                ? { strokePattern: selectedEdge.strokePattern }
+                : {}),
+              ...(selectedEdge.strokeOpacity !== undefined
+                ? { strokeOpacity: selectedEdge.strokeOpacity }
+                : {}),
+              ...(selectedEdge.strokeFinish !== undefined
+                ? { strokeFinish: selectedEdge.strokeFinish }
+                : {}),
+              ...(selectedEdge.labelTypography !== undefined
+                ? { labelTypography: selectedEdge.labelTypography }
+                : {}),
+              ...(selectedEdge.sourceAnchor !== undefined
+                ? { sourceAnchor: selectedEdge.sourceAnchor }
+                : {}),
+              ...(selectedEdge.targetAnchor !== undefined
+                ? { targetAnchor: selectedEdge.targetAnchor }
+                : {}),
+              ...(selectedEdge.avoidObstacles !== undefined
+                ? { avoidObstacles: selectedEdge.avoidObstacles }
+                : {}),
+              ...(selectedEdge.layer !== undefined
+                ? { layer: selectedEdge.layer }
                 : {}),
             }}
             onChange={(nextStyle) => handleEdgeUpdate(selectedEdge.id, nextStyle)}
@@ -4233,6 +4371,11 @@ function BoardCanvas({
                 width !== null ? { edgeId: selectedEdge.id, width } : null,
               )
             }}
+            onPreviewOpacity={(opacity) => {
+              setEdgeOpacityPreview(
+                opacity !== null ? { edgeId: selectedEdge.id, opacity } : null,
+              )
+            }}
             hasManualRoute={selectedEdge.path === 'bezier' ? Boolean(selectedEdge.bezierControls) :
               (selectedEdge.path === 'orthogonal' || selectedEdge.path === 'rounded') && Boolean(selectedEdge.manualRoute)}
             onResetRoute={() => selectedEdge.path === 'bezier'
@@ -4241,6 +4384,7 @@ function BoardCanvas({
             onDelete={() => handleDeleteEdge(selectedEdge.id)}
             onClose={() => {
               setEdgeWidthPreview(null)
+              setEdgeOpacityPreview(null)
               setEdgeColorPreview(null)
               selectSingleEdge(null)
             }}

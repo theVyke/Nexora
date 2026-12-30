@@ -1,26 +1,82 @@
 import { getBezierPath, getSmoothStepPath, getStraightPath, Position } from '@xyflow/react';
-import type { CanvasSnapshot, NodeRecord } from '@/core/domain/canvas';
+import type { CanvasSnapshot, EdgeRecord, NodeRecord } from '@/core/domain/canvas';
 import { useImageSource } from '../board/ImageRepository';
 import { sortNodesByLayer } from '../board/cardActions';
+import {
+  normalizeEdgeLayer,
+  resolveAnchorGeometry,
+} from '../board/edges/anchorGeometry';
+import {
+  getEdgeStrokeDasharray,
+  getEdgeStrokeLinecap,
+  normalizeEdgeStrokeFinish,
+  normalizeEdgeStrokeOpacity,
+  normalizeEdgeStrokePattern,
+  normalizeEdgeStrokeWidth,
+  resolveEdgeRenderPath,
+} from '../board/edges/edgeStyle';
+import { sampleSvgPath } from '../board/edges/labelGeometry';
 import { clampBorderOpacity, resolveEffectiveBorderRadius } from '../board/nodeStyle';
 import { computeGroupBounds } from '../board/types';
 
-function anchor(node: NodeRecord, handle: string | undefined, fallback: Position) {
-  const side = Object.values(Position).find(p => p === handle) ?? fallback;
-  if (node.type === 'shape' && node.data.kind === 'triangle') {
-    const xRatio = side === 'left' ? 0.25 : side === 'right' ? 0.75 : 0.5;
-    const yRatio = side === 'top' ? 0 : side === 'bottom' ? 1 : 0.5;
-    return {
-      side,
-      x: node.position.x + node.width * xRatio,
-      y: node.position.y + node.height * yRatio,
-    };
-  }
-  return {
-    side,
-    x: node.position.x + node.width * (side === 'left' ? 0 : side === 'right' ? 1 : 0.5),
-    y: node.position.y + node.height * (side === 'top' ? 0 : side === 'bottom' ? 1 : 0.5),
+function renderPreviewEdge(edge: EdgeRecord, byId: Map<string, NodeRecord>) {
+  const source = byId.get(edge.source);
+  const target = byId.get(edge.target);
+  if (!source || !target) return null;
+  const sourceRect = { x: source.position.x, y: source.position.y, width: source.width, height: source.height };
+  const targetRect = { x: target.position.x, y: target.position.y, width: target.width, height: target.height };
+  const sourceKind = source.type === 'shape' ? source.data.kind : 'rectangle';
+  const targetKind = target.type === 'shape' ? target.data.kind : 'rectangle';
+  const a = resolveAnchorGeometry({
+    kind: sourceKind,
+    rect: sourceRect,
+    handleId: edge.sourceHandle,
+    anchor: edge.sourceAnchor,
+    fallbackSide: 'right',
+    otherRect: targetRect,
+    isSource: true,
+  });
+  const b = resolveAnchorGeometry({
+    kind: targetKind,
+    rect: targetRect,
+    handleId: edge.targetHandle,
+    anchor: edge.targetAnchor,
+    fallbackSide: 'left',
+    otherRect: sourceRect,
+    isSource: false,
+  });
+  const points = {
+    sourceX: a.point.x,
+    sourceY: a.point.y,
+    sourcePosition: a.position as Position,
+    targetX: b.point.x,
+    targetY: b.point.y,
+    targetPosition: b.position as Position,
   };
+  const [basePath] = edge.path === 'straight' ? getStraightPath(points)
+    : edge.path === 'bezier' ? getBezierPath(points)
+    : getSmoothStepPath({ ...points, borderRadius: edge.path === 'rounded' ? 8 : 0 });
+  const strokeWidth = Math.max(2, normalizeEdgeStrokeWidth(edge.strokeWidth));
+  const strokeOpacity = normalizeEdgeStrokeOpacity(edge.strokeOpacity);
+  const strokePattern = normalizeEdgeStrokePattern(edge.strokePattern);
+  const strokeFinish = normalizeEdgeStrokeFinish(edge.strokeFinish);
+  const strokeDasharray = getEdgeStrokeDasharray(strokePattern, strokeWidth);
+  const strokeLinecap = getEdgeStrokeLinecap(strokePattern);
+  const renderPath = strokeFinish === 'hand-drawn'
+    ? resolveEdgeRenderPath(edge.id, basePath, sampleSvgPath(basePath), strokeFinish, strokeWidth)
+    : basePath;
+  return (
+    <path
+      key={edge.id}
+      d={renderPath}
+      stroke={edge.color}
+      strokeOpacity={strokeOpacity}
+      strokeWidth={strokeWidth}
+      strokeDasharray={strokeDasharray}
+      strokeLinecap={strokeLinecap}
+      fill="none"
+    />
+  );
 }
 
 function ImageNodePreview({
@@ -177,19 +233,7 @@ export function CanvasPreview({ snapshot }: { snapshot: CanvasSnapshot }) {
         <rect {...box} rx="8" fill="none" stroke={group.color ?? '#656562'} strokeWidth="2" />
         <text x={box.x + 18} y={box.y + 31} fill="#c2c2bc" fontSize="22">{group.name}</text>
       </g>)}
-      {edges.map(edge => {
-        const source = byId.get(edge.source);
-        const target = byId.get(edge.target);
-        if (!source || !target) return null;
-        const a = anchor(source, edge.sourceHandle, Position.Right);
-        const b = anchor(target, edge.targetHandle, Position.Left);
-        const points = { sourceX: a.x, sourceY: a.y, sourcePosition: a.side,
-          targetX: b.x, targetY: b.y, targetPosition: b.side };
-        const [path] = edge.path === 'straight' ? getStraightPath(points)
-          : edge.path === 'bezier' ? getBezierPath(points)
-          : getSmoothStepPath({ ...points, borderRadius: edge.path === 'rounded' ? 8 : 0 });
-        return <path key={edge.id} d={path} stroke={edge.color} strokeWidth="3" fill="none" />;
-      })}
+      {edges.filter((edge) => normalizeEdgeLayer(edge.layer) === 'behind').map((edge) => renderPreviewEdge(edge, byId))}
       {sortNodesByLayer(nodes).map(n => {
         if (n.type === 'shape') {
           const isCircle = n.data.kind === 'circle';
@@ -257,6 +301,7 @@ export function CanvasPreview({ snapshot }: { snapshot: CanvasSnapshot }) {
           </foreignObject>}
         </svg>;
       })}
+      {edges.filter((edge) => normalizeEdgeLayer(edge.layer) === 'above').map((edge) => renderPreviewEdge(edge, byId))}
     </svg>
   </div>;
 }
