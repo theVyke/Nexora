@@ -301,7 +301,11 @@ async function addRichDescriptionViaMarkdown(page: Page, card: Locator, markdown
 
   const bodyTextbox = page.getByRole('textbox', { name: 'Conteúdo da nota' });
   await expect(bodyTextbox).toBeVisible();
-  await page.getByRole('button', { name: 'Markdown', exact: true }).click();
+  const mdToggle = page.getByRole('button', { name: 'Markdown', exact: true });
+  if (!(await mdToggle.isVisible())) {
+    await page.locator('.nexora-note-editor-formatbar').getByRole('button', { name: 'Mais', exact: true }).click();
+  }
+  await mdToggle.click();
 
   const mdInput = page.getByRole('textbox', { name: 'Markdown', exact: true });
   await expect(mdInput).toBeVisible();
@@ -592,7 +596,7 @@ test.describe('C8 · Jornada integrada de aceite do MVP', () => {
     const bezierEdgeId = await connectNodes(page, titleOnlyNote.locator, ellipse.locator);
     let panel = propertiesPanel(page);
     await expect(panel).toBeVisible();
-    await panel.getByLabel('Rótulo').fill(bezierEdgeLabel);
+    await panel.getByLabel('Rótulo', { exact: true }).fill(bezierEdgeLabel);
     await panel
       .getByRole('radio', { name: BOTH_DIRECTION_REGEX })
       .or(panel.getByRole('button', { name: BOTH_DIRECTION_REGEX }))
@@ -623,12 +627,12 @@ test.describe('C8 · Jornada integrada de aceite do MVP', () => {
     const directEdgeId = await connectNodes(page, ellipse.locator, triangle.locator);
     panel = propertiesPanel(page);
     await expect(panel).toBeVisible();
-    await panel.getByLabel('Rótulo').fill(directEdgeLabel);
+    await panel.getByLabel('Rótulo', { exact: true }).fill(directEdgeLabel);
 
     await dragReconnectToNodeHandle(page, directEdgeId, 'target', detailedNote.id, 'left');
     await expect(allCanvasEdges(page)).toHaveCount(2);
     await expectEndpoints(panel, 'Círculo/elipse', detailedNoteTitle);
-    await expect(panel.getByLabel('Rótulo')).toHaveValue(directEdgeLabel);
+    await expect(panel.getByLabel('Rótulo', { exact: true })).toHaveValue(directEdgeLabel);
 
     // 6. Agrupar formas, mover grupo, desfazer e refazer
     await deselectCanvas(page);

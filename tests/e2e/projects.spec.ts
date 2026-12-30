@@ -318,12 +318,19 @@ test('insere uma nota pelo clique direito e exibe os marcadores das listas ao ed
   await editor.pressSequentially('Lanterna');
   await editor.press('Enter');
   await editor.pressSequentially('Abrir a trilha');
+  const clickFormatButton = async (name: string) => {
+    const button = page.getByRole('button', { name, exact: true });
+    if (!(await button.isVisible())) {
+      await page.locator('.nexora-note-editor-formatbar').getByRole('button', { name: 'Mais', exact: true }).click();
+    }
+    await button.click();
+  };
   await editor.getByText('Mapa', { exact: true }).click();
-  await page.getByRole('button', { name: 'Lista com marcadores' }).click();
+  await clickFormatButton('Lista com marcadores');
   await editor.getByText('Lanterna', { exact: true }).click();
-  await page.getByRole('button', { name: 'Lista com marcadores' }).click();
+  await clickFormatButton('Lista com marcadores');
   await editor.getByText('Abrir a trilha', { exact: true }).click();
-  await page.getByRole('button', { name: 'Lista numerada' }).click();
+  await clickFormatButton('Lista numerada');
   await expect(editor.locator('ul')).toHaveCSS('list-style-type', 'disc');
   await expect(editor.locator('ul > li')).toHaveCount(2);
   await expect(editor.locator('ol')).toHaveCSS('list-style-type', 'decimal');

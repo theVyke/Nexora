@@ -565,7 +565,7 @@ test.describe('C3 · M12 — Triângulo: criação, estilo, grupo, duplicar, exc
     await outlineInput.press('Enter');
 
     await panel
-      .getByRole('group', { name: 'Atalhos de opacidade' })
+      .getByRole('group', { name: 'Atalhos de opacidade', exact: true })
       .getByRole('button', { name: '50%', exact: true })
       .click();
     await panel.getByRole('button', { name: 'Fechar painel' }).click();

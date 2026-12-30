@@ -80,6 +80,14 @@ function markdownToggleButton(page: Page): Locator {
   return page.getByRole('button', { name: 'Markdown', exact: true });
 }
 
+async function openMarkdownMode(page: Page) {
+  const toggle = markdownToggleButton(page);
+  if (!(await toggle.isVisible())) {
+    await page.locator('.nexora-note-editor-formatbar').getByRole('button', { name: 'Mais', exact: true }).click();
+  }
+  await toggle.click();
+}
+
 function markdownTextarea(page: Page): Locator {
   return page.getByRole('textbox', { name: 'Markdown', exact: true });
 }
@@ -166,7 +174,7 @@ test.describe('F08.1 — Formatação rica e Markdown em notas', () => {
     // Atalhos do quadro durante a edição rica não duplicam nem excluem cartões.
     await expectBoardShortcutsIsolated(page, noteBodyTextbox(page), 6);
 
-    await markdownToggleButton(page).click();
+    await openMarkdownMode(page);
     const mdInput = markdownTextarea(page);
     await expect(mdInput).toBeVisible();
     await expect(mdInput).toHaveValue(/Ao cair da tarde/);
@@ -218,7 +226,7 @@ test.describe('F08.1 — Formatação rica e Markdown em notas', () => {
     await expectFormattedContent(noteBodyTextbox(page), expectedExisting);
 
     await noteBodyTextbox(page).click();
-    await markdownToggleButton(page).click();
+    await openMarkdownMode(page);
     const reopenedMd = markdownTextarea(page);
     await expect(reopenedMd).toBeVisible();
     await expect(reopenedMd).toHaveValue(/## Mapa das lanternas/);
@@ -254,7 +262,7 @@ test.describe('F08.1 — Formatação rica e Markdown em notas', () => {
     await created.getByRole('button', { name: 'Adicionar descrição' }).first().click();
     await expect(noteBodyTextbox(page)).toBeVisible();
 
-    await markdownToggleButton(page).click();
+    await openMarkdownMode(page);
     const mdInput = markdownTextarea(page);
     await expect(mdInput).toBeVisible();
     await mdInput.fill(NEW_NOTE_MARKDOWN);
@@ -299,7 +307,7 @@ test.describe('F08.1 — Formatação rica e Markdown em notas', () => {
     await expectFormattedContent(noteBodyTextbox(page), expectedNew);
 
     await noteBodyTextbox(page).click();
-    await markdownToggleButton(page).click();
+    await openMarkdownMode(page);
     const reopenedMd = markdownTextarea(page);
     await expect(reopenedMd).toBeVisible();
     await expect(reopenedMd).toHaveValue(/## Rota da névoa/);

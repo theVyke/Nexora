@@ -619,6 +619,7 @@ function BoardCanvas({
     if (!initialSelection) {
       setSelectedNodeIds([])
       setSelectedEdgeId(null)
+      setSelectedEdgeIds([])
       setSelectedGroupId(null)
       return
     }
@@ -626,6 +627,7 @@ function BoardCanvas({
     if (matchingNode) {
       setSelectedNodeIds([matchingNode.id])
       setSelectedEdgeId(null)
+      setSelectedEdgeIds([])
       setSelectedGroupId(null)
       onSelect(matchingNode.id)
       return
@@ -634,6 +636,7 @@ function BoardCanvas({
     if (matchingEdge) {
       setSelectedNodeIds([])
       setSelectedEdgeId(matchingEdge.id)
+      setSelectedEdgeIds([matchingEdge.id])
       setSelectedGroupId(null)
       onSelect(matchingEdge.id)
       return
@@ -642,6 +645,7 @@ function BoardCanvas({
     if (matchingGroup) {
       setSelectedNodeIds([])
       setSelectedEdgeId(null)
+      setSelectedEdgeIds([])
       setSelectedGroupId(matchingGroup.id)
       onSelect(matchingGroup.id)
     }
@@ -725,6 +729,7 @@ function BoardCanvas({
       if (nodeIds.length > 1) {
         setSelectedNodeIds(nodeIds)
         setSelectedEdgeId(null)
+        setSelectedEdgeIds([])
         setSelectedGroupId(null)
       } else {
         selectSingleNode(nodeId)
@@ -3474,6 +3479,7 @@ function BoardCanvas({
       if (selection.some((change) => change.selected)) {
         setSelectedGroupId(null)
         setSelectedEdgeId(null)
+        setSelectedEdgeIds([])
       }
       setSelectedNodeIds((previous) => {
         const ids = new Set(previous)
@@ -3767,6 +3773,7 @@ function BoardCanvas({
         const exists = base.includes(node.id)
         const next = exists ? base.filter((id) => id !== node.id) : [...base, node.id]
         setSelectedEdgeId(null)
+        setSelectedEdgeIds([])
         setSelectedGroupId(null)
         setPropertiesOpen(false)
         setSelectedNodeIds(next)

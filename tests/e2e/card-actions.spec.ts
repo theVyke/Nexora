@@ -195,7 +195,8 @@ test.describe('F03.4 — Duplicação e exclusão de cartões', () => {
 
     // Reativa a preferência nas Configurações do Dashboard de demonstração (/demo)
     await page.goto('/demo');
-    await expect(page.getByRole('heading', { name: 'Mar de Vidro' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Porto das Brumas' })).toBeVisible();
+    await expect(page.locator('#dashboard-canvas-path')).toContainText('Mar de Vidro');
     await page.getByRole('button', { name: 'Configurações', exact: true }).click();
 
     const settingsDialog = page.getByRole('dialog', { name: 'Configurações' });

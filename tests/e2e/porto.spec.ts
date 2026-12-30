@@ -109,7 +109,8 @@ async function panPorto(page: Page, delta: { x: number; y: number }) {
 async function openPortoFromDashboard(page: Page) {
   await page.goto('/demo');
   await expect(page.getByRole('heading', { name: 'Projetos' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Mar de Vidro' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Porto das Brumas' })).toBeVisible();
+  await expect(page.locator('#dashboard-canvas-path')).toContainText('Mar de Vidro');
   await page.getByRole('link', { name: 'Abrir editor' }).click();
   await expect(page).toHaveURL(/\/editor|\/workspaces\/mar-de-vidro\/canvases\/porto-das-brumas/);
   await expect(nodeById(page, IDS.dock)).toBeVisible({ timeout: 15_000 });

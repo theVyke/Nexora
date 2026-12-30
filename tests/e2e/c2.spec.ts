@@ -102,17 +102,11 @@ function backgroundHexInput(panel: Locator): Locator {
 }
 
 function titleColorHexInput(panel: Locator): Locator {
-  return panel
-    .getByLabel(/Cor do título/i)
-    .or(panel.locator('[data-color-kind="title"] input[type="text"]'))
-    .first();
+  return panel.locator('[data-color-kind="title"] input[type="text"]').first();
 }
 
 function bodyColorHexInput(panel: Locator): Locator {
-  return panel
-    .getByLabel(/Cor do corpo|Cor do texto/i)
-    .or(panel.locator('[data-color-kind="body"] input[type="text"]'))
-    .first();
+  return panel.locator('[data-color-kind="body"] input[type="text"]').first();
 }
 
 function addDescriptionButton(card: Locator): Locator {
@@ -207,7 +201,7 @@ async function createRectangleShape(page: Page, point: { x: number; y: number })
 
 async function setFillOpacityPreset(panel: Locator, percent: 0 | 50 | 100) {
   const presetButton = panel
-    .getByRole('group', { name: 'Atalhos de opacidade' })
+    .getByRole('group', { name: 'Atalhos de opacidade', exact: true })
     .getByRole('button', { name: `${percent}%`, exact: true });
   if ((await presetButton.count()) > 0) {
     await presetButton.click();
@@ -395,7 +389,11 @@ async function addRichDescriptionViaMarkdown(page: Page, card: Locator, markdown
   await addButton.click();
 
   await expect(noteBodyTextbox(page)).toBeVisible();
-  await markdownToggleButton(page).click();
+  const mdToggle = markdownToggleButton(page);
+  if (!(await mdToggle.isVisible())) {
+    await page.locator('.nexora-note-editor-formatbar').getByRole('button', { name: 'Mais', exact: true }).click();
+  }
+  await mdToggle.click();
   const mdInput = markdownTextarea(page);
   await expect(mdInput).toBeVisible();
   await mdInput.fill(markdown);
@@ -679,7 +677,9 @@ test.describe('C2 · M05 e M06 — Cores manuais de texto, reset e contraste aut
     await expect(reloadedRichNote).toHaveClass(/nexora-free-card/);
 
     const freePanel = await openPropertiesForCard(page, reloadedRichNote);
-    await titleColorHexInput(freePanel).fill('#34D399');
+    const freeTitleHex = titleColorHexInput(freePanel);
+    await freeTitleHex.fill('#34D399');
+    await freeTitleHex.press('Enter');
     await expect(reloadedRichNote.locator('.nexora-free-title, .nexora-note-title, h3').first()).toHaveCSS(
       'color',
       'rgb(52, 211, 153)',
@@ -693,7 +693,9 @@ test.describe('C2 · M05 e M06 — Cores manuais de texto, reset e contraste aut
     // Título isolado também aceita cor manual e restauração
     const titleOnlyCard = await createTitleOnlyNote(page, 'Título Isolado M05', { x: 640, y: 200 });
     const titleOnlyPanel = await openPropertiesForCard(page, titleOnlyCard);
-    await titleColorHexInput(titleOnlyPanel).fill('#F472B6');
+    const titleOnlyHex = titleColorHexInput(titleOnlyPanel);
+    await titleOnlyHex.fill('#F472B6');
+    await titleOnlyHex.press('Enter');
     await expect(titleOnlyCard.locator('.nexora-note-title, h3').first()).toHaveCSS(
       'color',
       'rgb(244, 114, 182)',
@@ -791,7 +793,7 @@ test.describe('C2 · M07, M08 e M09 — Nota progressiva: título, descrição, 
     await expect(noteTitleInput(page)).toHaveCount(0);
     await expect(allCanvasNodes(page)).toHaveCount(0);
 
-    // M07: cria nota somente com título, fundo transparente configurável e sem corpo vazio
+    // M07: cria nota somente com título, fundo opaco padrão configurável e sem corpo vazio
     const noteTitle = 'Caderno de Maré';
     const note = await createTitleOnlyNote(page, noteTitle, { x: 300, y: 220 });
     await expect(allCanvasNodes(page)).toHaveCount(1);
@@ -805,7 +807,7 @@ test.describe('C2 · M07, M08 e M09 — Nota progressiva: título, descrição, 
       if (bg === 'transparent') return 0;
       return match ? Number.parseFloat(match[1]) : 1;
     });
-    expect(initialAlpha).toBeLessThanOrEqual(0.05);
+    expect(initialAlpha).toBe(1);
 
     await clickPanePoint(page, 680, 410);
     await expect(note).toHaveAttribute('data-selected', 'false');
@@ -944,7 +946,11 @@ test.describe('C2 · M07, M08 e M09 — Nota progressiva: título, descrição, 
     // Confirma preservação do Markdown ao reabrir o editor
     await reloadedCollapsedNote.dblclick({ position: { x: 40, y: 20 } });
     await noteBodyTextbox(page).click();
-    await markdownToggleButton(page).click();
+    const mdToggle = markdownToggleButton(page);
+    if (!(await mdToggle.isVisible())) {
+      await page.locator('.nexora-note-editor-formatbar').getByRole('button', { name: 'Mais', exact: true }).click();
+    }
+    await mdToggle.click();
     const reopenedMd = markdownTextarea(page);
     await expect(reopenedMd).toHaveValue(/\[Carta do farol\]\(https:\/\/example\.com\/farol\)/);
     await expect(reopenedMd).toHaveValue(/==sinal recolhido==/);

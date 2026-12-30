@@ -76,6 +76,10 @@
   inset: 0 auto auto 0;
   overflow: visible;
   pointer-events: none;
+  z-index: 25;
+}
+
+.nexora-board .nexora-edge-overlay-above {
   z-index: 2;
 }
 
