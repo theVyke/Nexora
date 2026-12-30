@@ -1138,8 +1138,11 @@ export function renderSceneRegion(
     drawGroup(ctx, group, isLight)
   }
 
-  // 2. Nós ordenados por zIndex
-  const sortedNodes = [...scene.nodes].sort((a, b) => a.record.zIndex - b.record.zIndex)
+  // 2. Nós ordenados por zIndex com desempate estável
+  const sortedNodes = scene.nodes
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => a.item.record.zIndex - b.item.record.zIndex || a.index - b.index)
+    .map((entry) => entry.item)
   for (const item of sortedNodes) {
     switch (item.record.type) {
       case 'text':

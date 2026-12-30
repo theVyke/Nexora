@@ -1,11 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowUp,
   ArrowUpRight,
+  ArrowUpToLine,
   ClipboardPaste,
   Copy,
   Crop,
   Eye,
   EyeOff,
+  Layers,
   Maximize2,
   Paintbrush,
   Palette,
@@ -19,6 +24,7 @@ import {
   Waypoints,
 } from 'lucide-react'
 import type { NodeRecord } from '../../../core/domain/canvas'
+import type { LayerOrderAction } from '../cardActions'
 import { getResizeLimits } from '../resize'
 import type { NodeInteractionCallbacks } from '../types'
 
@@ -48,15 +54,19 @@ export function ContextualBar({
   onToggleImageTextExpanded?: () => void
 }) {
   const [resizeOpen, setResizeOpen] = useState(false)
+  const [layersOpen, setLayersOpen] = useState(false)
   const [widthDraft, setWidthDraft] = useState(() => String(Math.round(record.width)))
   const [heightDraft, setHeightDraft] = useState(() => String(Math.round(record.height)))
   const [changedAxis, setChangedAxis] = useState<'width' | 'height'>('width')
 
   const resizeBtnRef = useRef<HTMLButtonElement>(null)
+  const layersBtnRef = useRef<HTMLButtonElement>(null)
+  const layersMenuRef = useRef<HTMLDivElement>(null)
   const widthInputRef = useRef<HTMLInputElement>(null)
 
   const widthId = useId()
   const heightId = useId()
+  const layersMenuId = useId()
   const limits = getResizeLimits(record)
   const extraHeight = limits.fixedExtraHeight ?? 0
   const aspectRatio =
@@ -66,13 +76,44 @@ export function ContextualBar({
 
   useEffect(() => {
     setResizeOpen(false)
+    setLayersOpen(false)
   }, [record.id])
 
   useEffect(() => {
     if (callbacks.resizingNodeId === record.id || isPropertiesOpen) {
       setResizeOpen(false)
+      setLayersOpen(false)
     }
   }, [callbacks.resizingNodeId, record.id, isPropertiesOpen])
+
+  useEffect(() => {
+    if (!layersOpen) {
+      return
+    }
+    const handleOutside = (event: MouseEvent) => {
+      const target = event.target
+      if (
+        target instanceof Node &&
+        layersMenuRef.current &&
+        !layersMenuRef.current.contains(target) &&
+        layersBtnRef.current &&
+        !layersBtnRef.current.contains(target)
+      ) {
+        setLayersOpen(false)
+      }
+    }
+    const frameId = window.requestAnimationFrame(() => {
+      const firstEnabled = layersMenuRef.current?.querySelector<HTMLButtonElement>(
+        'button[role="menuitem"]:not(:disabled)',
+      )
+      firstEnabled?.focus()
+    })
+    document.addEventListener('mousedown', handleOutside, true)
+    return () => {
+      window.cancelAnimationFrame(frameId)
+      document.removeEventListener('mousedown', handleOutside, true)
+    }
+  }, [layersOpen])
 
   useEffect(() => {
     if (!resizeOpen) {
@@ -95,8 +136,59 @@ export function ContextualBar({
   const handleToggleResize = () => {
     if (!resizeOpen) {
       callbacks.onCloseProperties()
+      setLayersOpen(false)
     }
     setResizeOpen(!resizeOpen)
+  }
+
+  const handleToggleLayers = () => {
+    if (!layersOpen) {
+      setResizeOpen(false)
+      callbacks.onCloseProperties()
+    }
+    setLayersOpen((prev) => !prev)
+  }
+
+  const handleLayerAction = (action: LayerOrderAction) => {
+    callbacks.onReorderNodeLayer?.(record.id, action)
+    setLayersOpen(false)
+    layersBtnRef.current?.focus()
+  }
+
+  const handleLayersMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    event.stopPropagation()
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setLayersOpen(false)
+      layersBtnRef.current?.focus()
+      return
+    }
+    if (event.key === 'Tab') {
+      setLayersOpen(false)
+      return
+    }
+    const items = Array.from(
+      layersMenuRef.current?.querySelectorAll<HTMLButtonElement>(
+        'button[role="menuitem"]:not(:disabled)',
+      ) ?? [],
+    )
+    if (items.length === 0) {
+      return
+    }
+    const activeIndex = items.indexOf(document.activeElement as HTMLButtonElement)
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      items[(activeIndex + 1 + items.length) % items.length]?.focus()
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      items[(activeIndex - 1 + items.length) % items.length]?.focus()
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      items[0]?.focus()
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      items[items.length - 1]?.focus()
+    }
   }
 
   const handleWidthChange = (value: string) => {
@@ -166,6 +258,24 @@ export function ContextualBar({
       <SlidersHorizontal size={17} strokeWidth={1.5} />
     </button>
   )
+
+  const layerBounds = callbacks.getNodeLayerBounds?.(record.id) ?? null
+  const layersButton = callbacks.onReorderNodeLayer ? (
+    <button
+      ref={layersBtnRef}
+      type="button"
+      className="nexora-context-btn"
+      data-active={layersOpen ? 'true' : 'false'}
+      aria-label="Camadas"
+      aria-haspopup="menu"
+      aria-expanded={layersOpen}
+      aria-controls={layersOpen ? layersMenuId : undefined}
+      title="Ordem das camadas"
+      onClick={handleToggleLayers}
+    >
+      <Layers size={17} strokeWidth={1.5} />
+    </button>
+  ) : null
 
   const canPasteStyle = Boolean(callbacks.hasCopiedStyle)
   const styleMatchesType =
@@ -278,6 +388,7 @@ export function ContextualBar({
             <Crop size={18} strokeWidth={1.5} />
           </button>
           {resizeButton}
+          {layersButton}
           <button
             type="button"
             className="nexora-context-btn"
@@ -339,6 +450,7 @@ export function ContextualBar({
             <Type size={17} strokeWidth={1.5} />
           </button>
           {resizeButton}
+          {layersButton}
           {propertiesButton}
           {styleActionButtons}
           <button
@@ -385,6 +497,7 @@ export function ContextualBar({
             <Pencil size={17} strokeWidth={1.5} />
           </button>
           {resizeButton}
+          {layersButton}
           {propertiesButton}
           {styleActionButtons}
           <button
@@ -431,6 +544,7 @@ export function ContextualBar({
             <ArrowUpRight size={18} strokeWidth={1.5} />
           </button>
           {resizeButton}
+          {layersButton}
           {propertiesButton}
           {styleActionButtons}
           <button
@@ -468,6 +582,7 @@ export function ContextualBar({
             <ArrowUpRight size={18} strokeWidth={1.5} />
           </button>
           {resizeButton}
+          {layersButton}
           {propertiesButton}
           {styleActionButtons}
           <button
@@ -500,6 +615,59 @@ export function ContextualBar({
             <Unlink size={17} strokeWidth={1.5} />
           </button>
         </>
+      )}
+
+      {layersOpen && (
+        <div
+          ref={layersMenuRef}
+          id={layersMenuId}
+          role="menu"
+          aria-label="Ordem das camadas"
+          className="nexora-layers-popover nodrag nopan nowheel"
+          data-testid="layers-menu"
+          onKeyDown={handleLayersMenuKeyDown}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="nexora-layers-item"
+            disabled={layerBounds ? layerBounds.isTop : false}
+            onClick={() => handleLayerAction('front')}
+          >
+            <ArrowUpToLine size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Para o topo</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="nexora-layers-item"
+            disabled={layerBounds ? layerBounds.isTop : false}
+            onClick={() => handleLayerAction('forward')}
+          >
+            <ArrowUp size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Para frente</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="nexora-layers-item"
+            disabled={layerBounds ? layerBounds.isBottom : false}
+            onClick={() => handleLayerAction('backward')}
+          >
+            <ArrowDown size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Para trás</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="nexora-layers-item"
+            disabled={layerBounds ? layerBounds.isBottom : false}
+            onClick={() => handleLayerAction('back')}
+          >
+            <ArrowDownToLine size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Para o fundo</span>
+          </button>
+        </div>
       )}
 
       {resizeOpen && (

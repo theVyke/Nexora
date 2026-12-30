@@ -21,7 +21,11 @@ export interface AppliedAppearance {
   bloomStrength: number;
 }
 
-type BooleanPreference = 'confirmDeletion' | 'openPropertiesOnSelection' | 'reducedMotion';
+type BooleanPreference =
+  | 'confirmDeletion'
+  | 'openPropertiesOnSelection'
+  | 'reducedMotion'
+  | 'snapEnabled';
 type PreferenceName = BooleanPreference | 'theme' | 'bloomStrength' | 'defaultNodeStyles';
 
 const memoryFallback = new Map<string, string>();
@@ -101,6 +105,14 @@ export function shouldOpenPropertiesOnSelection(demo = false): boolean {
 
 export function setOpenPropertiesOnSelection(enabled: boolean, demo = false): void {
   writeBooleanPreference('openPropertiesOnSelection', enabled, demo);
+}
+
+export function isSnapEnabled(demo = false): boolean {
+  return readBooleanPreference('snapEnabled', demo, true);
+}
+
+export function setSnapEnabled(enabled: boolean, demo = false): void {
+  writeBooleanPreference('snapEnabled', enabled, demo);
 }
 
 export function getThemePreference(demo = false): ThemePreference {

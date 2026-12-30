@@ -263,3 +263,106 @@ export function deleteCardInSnapshot(
     },
   }
 }
+
+export type LayerOrderAction = 'forward' | 'backward' | 'front' | 'back'
+
+export type NodeLayerBounds = {
+  index: number
+  total: number
+  isTop: boolean
+  isBottom: boolean
+}
+
+/**
+ * Ordena os cartões de forma estável por camada (zIndex crescente) usando
+ * a ordem original do array como desempate determinístico.
+ */
+export function sortNodesByLayer<T extends NodeRecord>(nodes: readonly T[]): T[] {
+  return nodes
+    .map((node, index) => ({ node, index }))
+    .sort((a, b) => a.node.zIndex - b.node.zIndex || a.index - b.index)
+    .map((entry) => entry.node)
+}
+
+export function getNodeLayerBounds(
+  nodes: readonly NodeRecord[],
+  nodeId: string,
+): NodeLayerBounds | null {
+  const ordered = sortNodesByLayer(nodes)
+  const index = ordered.findIndex((node) => node.id === nodeId)
+  if (index === -1) {
+    return null
+  }
+  return {
+    index,
+    total: ordered.length,
+    isTop: index >= ordered.length - 1,
+    isBottom: index <= 0,
+  }
+}
+
+/**
+ * Reordena um cartão na pilha de camadas normalizando os zIndex em 0..n-1.
+ * Retorna null quando o cartão não existe ou já está no extremo solicitado.
+ */
+export function reorderNodeLayerInSnapshot(
+  snapshot: CanvasSnapshot,
+  nodeId: string,
+  action: LayerOrderAction,
+  now: number = Date.now(),
+): CanvasSnapshot | null {
+  const ordered = sortNodesByLayer(snapshot.nodes)
+  const currentIndex = ordered.findIndex((node) => node.id === nodeId)
+  if (currentIndex === -1 || ordered.length <= 1) {
+    return null
+  }
+
+  let targetIndex = currentIndex
+  switch (action) {
+    case 'front':
+      targetIndex = ordered.length - 1
+      break
+    case 'back':
+      targetIndex = 0
+      break
+    case 'forward':
+      targetIndex = Math.min(ordered.length - 1, currentIndex + 1)
+      break
+    case 'backward':
+      targetIndex = Math.max(0, currentIndex - 1)
+      break
+  }
+
+  if (targetIndex === currentIndex) {
+    return null
+  }
+
+  const reordered = [...ordered]
+  const [moved] = reordered.splice(currentIndex, 1)
+  if (!moved) {
+    return null
+  }
+  reordered.splice(targetIndex, 0, moved)
+
+  const nextZById = new Map<string, number>()
+  reordered.forEach((node, idx) => {
+    nextZById.set(node.id, idx)
+  })
+
+  const nextNodes = snapshot.nodes.map((node) => {
+    const nextZ = nextZById.get(node.id)
+    if (nextZ === undefined || nextZ === node.zIndex) {
+      return node
+    }
+    return {
+      ...node,
+      zIndex: nextZ,
+      updatedAt: now,
+    }
+  })
+
+  return {
+    ...snapshot,
+    nodes: nextNodes,
+  }
+}

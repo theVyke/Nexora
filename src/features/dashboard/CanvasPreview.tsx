@@ -1,6 +1,7 @@
 import { getBezierPath, getSmoothStepPath, getStraightPath, Position } from '@xyflow/react';
 import type { CanvasSnapshot, NodeRecord } from '@/core/domain/canvas';
 import { useImageSource } from '../board/ImageRepository';
+import { sortNodesByLayer } from '../board/cardActions';
 import { clampBorderOpacity, resolveEffectiveBorderRadius } from '../board/nodeStyle';
 import { computeGroupBounds } from '../board/types';
 
@@ -189,7 +190,7 @@ export function CanvasPreview({ snapshot }: { snapshot: CanvasSnapshot }) {
           : getSmoothStepPath({ ...points, borderRadius: edge.path === 'rounded' ? 8 : 0 });
         return <path key={edge.id} d={path} stroke={edge.color} strokeWidth="3" fill="none" />;
       })}
-      {[...nodes].sort((a,b) => a.zIndex - b.zIndex).map(n => {
+      {sortNodesByLayer(nodes).map(n => {
         if (n.type === 'shape') {
           const isCircle = n.data.kind === 'circle';
           const isTriangle = n.data.kind === 'triangle';

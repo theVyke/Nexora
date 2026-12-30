@@ -15,6 +15,7 @@ import type {
 } from '../../core/domain/canvas'
 import type { JSONContent } from '@tiptap/react'
 import type { TextDescriptionState } from './progressiveNotes'
+import type { LayerOrderAction, NodeLayerBounds } from './cardActions'
 import type { ResizeHandle } from './resize'
 
 export type LocateRequest = {
@@ -215,6 +216,8 @@ export type NodeInteractionCallbacks = {
   onCopyNodeStyle?: (nodeId: string) => void
   onPasteNodeStyle?: (nodeId: string) => void
   onToggleStyleBrush?: (nodeId: string) => void
+  onReorderNodeLayer?: (nodeId: string, action: LayerOrderAction) => void
+  getNodeLayerBounds?: (nodeId: string) => NodeLayerBounds | null
   onAddDescription?: (nodeId: string) => void
   onToggleDescriptionCollapsed?: (nodeId: string) => void
   onConfirmEdit: (nodeId: string, title: string, content: JSONContent, titleAlignment?: TextAlignment, titleMarks?: TitleMark[], typography?: import('../../core/domain/noteFonts').CardTypography) => void

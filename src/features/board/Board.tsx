@@ -48,6 +48,7 @@ import { ConfirmDeleteCardDialog } from './overlays/ConfirmDeleteCardDialog'
 import { ConfirmDeleteSubcanvasDialog } from './overlays/ConfirmDeleteSubcanvasDialog'
 import { ConfirmImageBatchDialog, RemoteImageErrorDialog } from './overlays/ImageImportDialogs'
 import { InsertMenu, type InsertMenuAction } from './overlays/InsertMenu'
+import { Magnet } from 'lucide-react'
 import { NodeInspector } from './overlays/NodeInspector'
 import { EdgeBatchStylePanel, NodeBatchStylePanel } from './overlays/BatchStylePanel'
 import { ResizeDimensions } from './overlays/ResizeDimensions'
@@ -56,11 +57,23 @@ import {
   canDuplicateNode,
   deleteCardInSnapshot,
   duplicateCardInSnapshot,
+  getNodeLayerBounds,
   isDemoSnapshot,
+  reorderNodeLayerInSnapshot,
+  sortNodesByLayer,
   SUBCANVAS_DUPLICATE_NOTICE,
+  type LayerOrderAction,
 } from './cardActions'
 import {
+  computeBoundingRect,
+  computeSnap,
+  GRID_STEP,
+  type SnapGuide,
+} from './snapping'
+import {
+  isSnapEnabled,
   setConfirmDeletion,
+  setSnapEnabled,
   shouldConfirmDeletion,
   shouldOpenPropertiesOnSelection,
   getGlobalDefaultStyles,
@@ -256,6 +269,15 @@ function BoardCanvas({
 
   const [heights, setHeights] = useState<Record<string, number>>({})
   const [dragPositions, setDragPositions] = useState<Record<string, Position>>({})
+  const [snapEnabled, setSnapEnabledState] = useState<boolean>(() =>
+    isSnapEnabled(isDemoSnapshot(snapshot)),
+  )
+  const snapEnabledRef = useRef<boolean>(snapEnabled)
+  snapEnabledRef.current = snapEnabled
+  const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([])
+  const snappedDragPositionsRef = useRef<Map<string, Position> | null>(null)
+  const heightsRef = useRef<Record<string, number>>(heights)
+  heightsRef.current = heights
   const [groupDragPreview, setGroupDragPreview] = useState<{
     groupId: string
     delta: Position
@@ -1153,6 +1175,7 @@ function BoardCanvas({
       }
     }
     setGroupDragPreview(null)
+    setSnapGuides([])
     return true
   }, [])
 
@@ -1205,14 +1228,54 @@ function BoardCanvas({
       const startClientX = event.clientX
       const startClientY = event.clientY
 
+      const computeGroupSnapDelta = (rawDx: number, rawDy: number) => {
+        if (!snapEnabledRef.current) {
+          return { dx: rawDx, dy: rawDy, guides: [] as SnapGuide[] }
+        }
+        const nodes = snapshotRef.current.nodes
+        const currentHeights = heightsRef.current
+        const memberRects = []
+        const otherRects = []
+        for (const node of nodes) {
+          const rect = {
+            id: node.id,
+            x: node.position.x + (node.groupId === groupId ? rawDx : 0),
+            y: node.position.y + (node.groupId === groupId ? rawDy : 0),
+            width: node.width,
+            height: currentHeights[node.id] ?? node.height,
+          }
+          if (node.groupId === groupId) {
+            memberRects.push(rect)
+          } else {
+            otherRects.push(rect)
+          }
+        }
+        const movingRect = computeBoundingRect(memberRects)
+        if (!movingRect) {
+          return { dx: rawDx, dy: rawDy, guides: [] as SnapGuide[] }
+        }
+        const snap = computeSnap({
+          movingRect,
+          otherRects,
+          gridStep: GRID_STEP,
+        })
+        return {
+          dx: rawDx + snap.dx,
+          dy: rawDy + snap.dy,
+          guides: snap.guides,
+        }
+      }
+
       const handlePointerMoveWindow = (moveEvent: PointerEvent) => {
         const session = groupDragSessionRef.current
         if (!session || moveEvent.pointerId !== session.pointerId) {
           return
         }
         const currentZoom = reactFlow.getViewport().zoom || 1
-        const dx = Math.round((moveEvent.clientX - session.startClientX) / currentZoom)
-        const dy = Math.round((moveEvent.clientY - session.startClientY) / currentZoom)
+        const rawDx = Math.round((moveEvent.clientX - session.startClientX) / currentZoom)
+        const rawDy = Math.round((moveEvent.clientY - session.startClientY) / currentZoom)
+        const { dx, dy, guides } = computeGroupSnapDelta(rawDx, rawDy)
+        setSnapGuides(guides)
         if (dx === session.delta.x && dy === session.delta.y) {
           return
         }
@@ -1238,9 +1301,11 @@ function BoardCanvas({
         }
 
         const currentZoom = reactFlow.getViewport().zoom || 1
-        const dx = Math.round((upEvent.clientX - session.startClientX) / currentZoom)
-        const dy = Math.round((upEvent.clientY - session.startClientY) / currentZoom)
+        const rawDx = Math.round((upEvent.clientX - session.startClientX) / currentZoom)
+        const rawDy = Math.round((upEvent.clientY - session.startClientY) / currentZoom)
+        const { dx, dy } = computeGroupSnapDelta(rawDx, rawDy)
         setGroupDragPreview(null)
+        setSnapGuides([])
 
         if (dx !== 0 || dy !== 0) {
           try {
@@ -2153,6 +2218,44 @@ function BoardCanvas({
     [onCommit, updateNodeInternals],
   )
 
+  const handleToggleSnap = useCallback(() => {
+    setSnapEnabledState((prev) => {
+      const next = !prev
+      setSnapEnabled(next, isDemoSnapshot(snapshotRef.current))
+      if (!next) {
+        setSnapGuides([])
+      }
+      showNotice(
+        next ? 'Atração à grade e guias ativadas.' : 'Atração à grade e guias desativadas.',
+      )
+      return next
+    })
+  }, [showNotice])
+
+  const handleReorderNodeLayer = useCallback(
+    (nodeId: string, action: LayerOrderAction) => {
+      const currentSnapshot = snapshotRef.current
+      const nextSnapshot = reorderNodeLayerInSnapshot(currentSnapshot, nodeId, action)
+      if (!nextSnapshot) {
+        return
+      }
+      onCommit(nextSnapshot)
+      const labelByAction: Record<LayerOrderAction, string> = {
+        front: 'Cartão enviado para o topo.',
+        forward: 'Cartão avançado uma camada.',
+        backward: 'Cartão recuado uma camada.',
+        back: 'Cartão enviado para o fundo.',
+      }
+      showNotice(labelByAction[action])
+    },
+    [onCommit, showNotice],
+  )
+
+  const getNodeLayerBoundsCallback = useCallback(
+    (nodeId: string) => getNodeLayerBounds(snapshot.nodes, nodeId),
+    [snapshot.nodes],
+  )
+
   const callbacks = useMemo<NodeInteractionCallbacks>(
     () => ({
       isConnecting: tool === 'connect',
@@ -2175,6 +2278,8 @@ function BoardCanvas({
       onCopyNodeStyle: handleCopyNodeStyle,
       onPasteNodeStyle: handlePasteNodeStyle,
       onToggleStyleBrush: handleToggleStyleBrush,
+      onReorderNodeLayer: handleReorderNodeLayer,
+      getNodeLayerBounds: getNodeLayerBoundsCallback,
       onAddDescription: handleAddDescription,
       onToggleDescriptionCollapsed: handleToggleDescriptionCollapsed,
       onConfirmEdit: handleConfirmEdit,
@@ -2213,6 +2318,8 @@ function BoardCanvas({
       handleCopyNodeStyle,
       handlePasteNodeStyle,
       handleToggleStyleBrush,
+      handleReorderNodeLayer,
+      getNodeLayerBoundsCallback,
       handleAddDescription,
       handleToggleDescriptionCollapsed,
       handleConfirmEdit,
@@ -2424,6 +2531,13 @@ function BoardCanvas({
     const prevCache = contentNodeCacheRef.current
     const nextCache = new Map<string, CachedContentNode>()
 
+    const orderedLayerNodes = sortNodesByLayer(allNodesWithDraft)
+    const layerOrderById = new Map<string, number>()
+    orderedLayerNodes.forEach((node, idx) => {
+      layerOrderById.set(node.id, idx)
+    })
+    const topLayerZ = orderedLayerNodes.length + 10
+
     const contentNodes: BoardNode[] = allNodesWithDraft.map((baseRecord) => {
       let record = baseRecord
       if (nodeStylePreview && nodeStylePreview.nodeId === baseRecord.id) {
@@ -2451,7 +2565,14 @@ function BoardCanvas({
           ? (effectiveHeights[record.id] ?? record.height)
           : record.height
       const draggable = !isEditing && !isResizing && tool === 'select' && !spacePanning
-      const zIndex = isEditing ? 30 : isResizing ? 25 : selected ? 15 : record.zIndex + 5
+      const layerOrder = layerOrderById.get(record.id) ?? 0
+      const zIndex = isEditing
+        ? topLayerZ + 30
+        : isResizing
+          ? topLayerZ + 20
+          : selected
+            ? topLayerZ + 10
+            : layerOrder + 5
       const isDraft = draftNode?.id === record.id
 
       const cached = prevCache.get(record.id)
@@ -2792,7 +2913,64 @@ function BoardCanvas({
     }
 
     if (hasPositionUpdate) {
+      if (snapEnabledRef.current) {
+        const nodes = snapshotRef.current.nodes
+        const currentHeights = heightsRef.current
+        const draggingIds = Object.keys(positionUpdates)
+        const movingRects = []
+        const draggingIdSet = new Set(draggingIds)
+        const otherRects = []
+
+        for (const node of nodes) {
+          const override = positionUpdates[node.id]
+          if (override) {
+            draggingIdSet.add(node.id)
+            movingRects.push({
+              id: node.id,
+              x: override.x,
+              y: override.y,
+              width: node.width,
+              height: currentHeights[node.id] ?? node.height,
+            })
+          } else {
+            otherRects.push({
+              id: node.id,
+              x: node.position.x,
+              y: node.position.y,
+              width: node.width,
+              height: currentHeights[node.id] ?? node.height,
+            })
+          }
+        }
+
+        const movingRect = computeBoundingRect(movingRects)
+        if (movingRect) {
+          const snap = computeSnap({
+            movingRect,
+            otherRects,
+            gridStep: GRID_STEP,
+          })
+          const snappedMap = new Map<string, Position>()
+          const snappedRecord: Record<string, Position> = {}
+          for (const [id, pos] of Object.entries(positionUpdates)) {
+            const nextPos = {
+              x: Math.round(pos.x + snap.dx),
+              y: Math.round(pos.y + snap.dy),
+            }
+            snappedRecord[id] = nextPos
+            snappedMap.set(id, nextPos)
+          }
+          snappedDragPositionsRef.current = snappedMap
+          setSnapGuides(snap.guides)
+          setDragPositions((prev) => ({ ...prev, ...snappedRecord }))
+          return
+        }
+      }
+      snappedDragPositionsRef.current = null
+      setSnapGuides([])
       setDragPositions((prev) => ({ ...prev, ...positionUpdates }))
+    } else if (changes.some((c) => c.type === 'position' && !c.dragging && !isGroupNodeId(c.id))) {
+      setSnapGuides([])
     }
   }, [tool])
 
@@ -2825,13 +3003,20 @@ function BoardCanvas({
 
   const handleNodeDragStop = useCallback<OnNodeDrag<BoardNode>>(
     (_event, _node, draggedNodes) => {
+      const snappedMap = snappedDragPositionsRef.current
+      snappedDragPositionsRef.current = null
+      setSnapGuides([])
       const movedMap = new Map<string, Position>()
       for (const dragged of draggedNodes) {
         if (!isGroupNodeId(dragged.id)) {
-          movedMap.set(dragged.id, {
-            x: Math.round(dragged.position.x),
-            y: Math.round(dragged.position.y),
-          })
+          const snappedPos = snappedMap?.get(dragged.id)
+          movedMap.set(
+            dragged.id,
+            snappedPos ?? {
+              x: Math.round(dragged.position.x),
+              y: Math.round(dragged.position.y),
+            },
+          )
         }
       }
       setDragPositions({})
@@ -3821,6 +4006,47 @@ function BoardCanvas({
 
       {resizePreview && <ResizeDimensions preview={resizePreview} />}
 
+      {snapGuides.length > 0 && (() => {
+        const vp = reactFlow.getViewport()
+        return (
+          <svg
+            className="nexora-snap-guides"
+            aria-hidden="true"
+            data-testid="snap-guides"
+          >
+            {snapGuides.map((guide, idx) =>
+              guide.axis === 'x' ? (
+                <line
+                  key={`x-${idx}-${guide.position}`}
+                  x1={guide.position * vp.zoom + vp.x}
+                  y1={guide.start * vp.zoom + vp.y}
+                  x2={guide.position * vp.zoom + vp.x}
+                  y2={guide.end * vp.zoom + vp.y}
+                  stroke="#EF4E03"
+                  strokeWidth="1"
+                  strokeDasharray="4 3"
+                  data-guide-axis="x"
+                  data-guide-pos={guide.position}
+                />
+              ) : (
+                <line
+                  key={`y-${idx}-${guide.position}`}
+                  x1={guide.start * vp.zoom + vp.x}
+                  y1={guide.position * vp.zoom + vp.y}
+                  x2={guide.end * vp.zoom + vp.x}
+                  y2={guide.position * vp.zoom + vp.y}
+                  stroke="#EF4E03"
+                  strokeWidth="1"
+                  strokeDasharray="4 3"
+                  data-guide-axis="y"
+                  data-guide-pos={guide.position}
+                />
+              ),
+            )}
+          </svg>
+        )
+      })()}
+
       {snapshot.nodes.length === 0 && !draftNode && tool === 'select' && !insertMenu && (
         <div className="nexora-empty-hint" aria-live="polite">
           <button type="button" onClick={() => {
@@ -3865,6 +4091,24 @@ function BoardCanvas({
       </div>
 
       <MinimapControl open={minimapOpen} onToggle={() => setMinimapOpen((prev) => !prev)} />
+
+      <button
+        type="button"
+        className="nexora-snap-toggle"
+        aria-label="Atração à grade e guias"
+        aria-pressed={snapEnabled}
+        title={
+          snapEnabled
+            ? 'Desativar atração à grade e guias'
+            : 'Ativar atração à grade e guias'
+        }
+        data-testid="snap-toggle"
+        onPointerDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={handleToggleSnap}
+      >
+        <Magnet size={18} strokeWidth={1.5} aria-hidden="true" />
+      </button>
 
       <button
         type="button"
