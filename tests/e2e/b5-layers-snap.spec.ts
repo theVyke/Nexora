@@ -47,6 +47,20 @@ async function getNodeZIndex(page: Page, title: string): Promise<number> {
   return await node.evaluate((el) => Number(getComputedStyle(el).zIndex || '0'))
 }
 
+async function waitForDeselection(page: Page) {
+  await expect(page.locator('.react-flow__node.selected')).toHaveCount(0)
+}
+
+async function expectNodeAbove(page: Page, topTitle: string, bottomTitle: string) {
+  await expect
+    .poll(async () => {
+      const top = await getNodeZIndex(page, topTitle)
+      const bottom = await getNodeZIndex(page, bottomTitle)
+      return top - bottom
+    })
+    .toBeGreaterThan(0)
+}
+
 test.describe('B5 · NX-22 (Camadas) e NX-03 (Atração e guias)', () => {
   test('reordena camadas com extremos desabilitados, teclado, undo e recarga', async ({ page }) => {
     await createCleanCanvas(page, 'Teste B5 Camadas')
@@ -79,12 +93,10 @@ test.describe('B5 · NX-22 (Camadas) e NX-03 (Atração e guias)', () => {
 
     // Desseleciona clicando em área vazia e verifica ordem real no DOM
     await page.locator('.react-flow__pane').click({ position: { x: 80, y: 80 } })
+    await waitForDeselection(page)
 
-    const zA = await getNodeZIndex(page, 'Cartao A')
-    const zB = await getNodeZIndex(page, 'Cartao B')
-    const zC = await getNodeZIndex(page, 'Cartao C')
-    expect(zA).toBeGreaterThan(zC)
-    expect(zC).toBeGreaterThan(zB)
+    await expectNodeAbove(page, 'Cartao A', 'Cartao C')
+    await expectNodeAbove(page, 'Cartao C', 'Cartao B')
 
     // Recarrega e confirma persistência da ordem
     await page.reload()
@@ -100,15 +112,13 @@ test.describe('B5 · NX-22 (Camadas) e NX-03 (Atração e guias)', () => {
     await waitForSaved(page)
 
     await page.locator('.react-flow__pane').click({ position: { x: 80, y: 80 } })
-    const zAAfterBack = await getNodeZIndex(page, 'Cartao A')
-    const zCAfterBack = await getNodeZIndex(page, 'Cartao C')
-    expect(zAAfterBack).toBeLessThan(zCAfterBack)
+    await waitForDeselection(page)
+    await expectNodeAbove(page, 'Cartao C', 'Cartao A')
 
     await page.keyboard.press('Control+z')
     await page.locator('.react-flow__pane').click({ position: { x: 80, y: 80 } })
-    const zAAfterUndo = await getNodeZIndex(page, 'Cartao A')
-    const zCAfterUndo = await getNodeZIndex(page, 'Cartao C')
-    expect(zAAfterUndo).toBeGreaterThan(zCAfterUndo)
+    await waitForDeselection(page)
+    await expectNodeAbove(page, 'Cartao A', 'Cartao C')
   })
 
   test('alterna atração/guias acessível, exibe guia durante arraste e limpa ao soltar', async ({

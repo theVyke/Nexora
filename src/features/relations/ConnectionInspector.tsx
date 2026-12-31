@@ -1122,7 +1122,7 @@ export function ConnectionInspector({
           <div className="nx-rel-divider" role="separator" />
           <section className="nx-rel-field" aria-label="Converter seta em vínculo explícito" data-testid="edge-convert-link-section">
             <span className="nx-rel-label">Vínculo explícito</span>
-            <p className="nx-rel-hint" style={{ margin: 0, fontSize: '12px', color: 'var(--nx-text-muted, #878783)' }}>
+            <p className="nx-rel-hint" style={{ margin: 0, fontSize: '12px', color: 'var(--nexora-muted, #878783)' }}>
               A seta é apenas visual. Escolha a direção para criar um vínculo navegável unidirecional.
             </p>
             {(() => {

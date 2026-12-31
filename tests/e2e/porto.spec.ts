@@ -625,6 +625,9 @@ test.describe('PB-08 — Histórico (Desfazer/Refazer) e flush na troca de canva
     const card = nodeById(page, IDS.lighthouseCard);
     const edge = page.locator(`path[id="${IDS.signalEdge}"]`);
     const undo = page.getByRole('button', { name: 'Desfazer' });
+    const snap = page.getByTestId('snap-toggle');
+    await snap.click();
+    await expect(snap).toHaveAttribute('aria-pressed', 'false');
     const initial = await screenPosition(card);
     const path = await edge.getAttribute('d');
     await page.mouse.move(initial.x + 100, initial.y + 70);

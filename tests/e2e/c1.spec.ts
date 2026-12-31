@@ -242,22 +242,66 @@ test.describe('C1 · M01 — Busca junto a Recentes no Dashboard', () => {
 
     // Validação em largura compacta de 640 px
     await page.setViewportSize({ width: 640, height: 720 });
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(641);
+    const [compactResumeHandle, compactSearchHandle, compactRecentsHandle] = await Promise.all([
+      resumeLink.elementHandle(),
+      search.elementHandle(),
+      recentsHeading.elementHandle(),
+    ]);
 
-    const compactResumeBox = await resumeLink.boundingBox();
-    const compactSearchBox = await search.boundingBox();
-    const compactRecentsBox = await recentsHeading.boundingBox();
-    expect(compactResumeBox).not.toBeNull();
-    expect(compactSearchBox).not.toBeNull();
-    expect(compactRecentsBox).not.toBeNull();
-    expect(compactSearchBox!.x).toBeGreaterThanOrEqual(-1);
-    expect(compactSearchBox!.x + compactSearchBox!.width).toBeLessThanOrEqual(641);
-    expect(compactSearchBox!.y).toBeGreaterThanOrEqual(
-      compactResumeBox!.y + compactResumeBox!.height - 2,
+    type CompactBox = { x: number; y: number; width: number; height: number };
+    type CompactSnapshot = {
+      scrollWidth: number;
+      resume: CompactBox;
+      search: CompactBox;
+      recents: CompactBox;
+    };
+    let previousSnapshotKey: string | null = null;
+    let compactSnapshot: CompactSnapshot | null = null;
+
+    await expect
+      .poll(
+        async () => {
+          const snapshot = await page.evaluate(
+            ([resume, searchInput, recents]) => {
+              if (!resume || !searchInput || !recents) return null;
+              const toBox = (el: Element) => {
+                const rect = el.getBoundingClientRect();
+                return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+              };
+              return {
+                scrollWidth: document.documentElement.scrollWidth,
+                resume: toBox(resume),
+                search: toBox(searchInput),
+                recents: toBox(recents),
+              };
+            },
+            [compactResumeHandle, compactSearchHandle, compactRecentsHandle] as const,
+          );
+          const key = snapshot ? JSON.stringify(snapshot) : null;
+          if (snapshot && key === previousSnapshotKey) {
+            compactSnapshot = snapshot;
+            return true;
+          }
+          previousSnapshotKey = key;
+          return false;
+        },
+        { timeout: 5_000, intervals: [50, 100, 200] },
+      )
+      .toBe(true);
+
+    const compact = compactSnapshot as CompactSnapshot | null;
+    expect(compact).not.toBeNull();
+    const compactResumeBox = compact!.resume;
+    const compactSearchBox = compact!.search;
+    const compactRecentsBox = compact!.recents;
+    expect(compact!.scrollWidth).toBeLessThanOrEqual(641);
+    expect(compactSearchBox.x).toBeGreaterThanOrEqual(-1);
+    expect(compactSearchBox.x + compactSearchBox.width).toBeLessThanOrEqual(641);
+    expect(compactSearchBox.y).toBeGreaterThanOrEqual(
+      compactResumeBox.y + compactResumeBox.height - 2,
     );
-    expect(compactSearchBox!.y + compactSearchBox!.height).toBeLessThanOrEqual(
-      compactRecentsBox!.y + 2,
+    expect(compactSearchBox.y + compactSearchBox.height).toBeLessThanOrEqual(
+      compactRecentsBox.y + 2,
     );
 
     await search.fill('inexistente-640');

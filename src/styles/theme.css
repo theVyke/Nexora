@@ -123,6 +123,7 @@
 /* Barras flutuantes, controles do board e toolbar */
 :root[data-theme="light"] .nexora-context-bar,
 :root[data-theme="light"] .nexora-floating-bar,
+:root[data-theme="light"] .nexora-group-bar,
 :root[data-theme="light"] .nexora-toolbar,
 :root[data-theme="light"] .nexora-toolbar-menu {
   background-color: rgb(255 255 255 / 96%);

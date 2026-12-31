@@ -262,36 +262,54 @@ async function connectByHandles(
   await expect(allCanvasEdges(page)).toHaveCount(beforeEdges + 1);
 }
 
-async function readHandleCenter(
-  page: Page,
-  nodeId: string,
-  side: 'top' | 'right' | 'bottom' | 'left',
-): Promise<Point> {
-  const handle = flowNodeForCard(page, nodeId).locator(
-    `.react-flow__handle[data-handleid="${side}"]`,
-  );
-  const box = await boxOf(handle);
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
+type ShapeAnchorSample = {
+  box: Box;
+  handles: Record<'top' | 'right' | 'bottom' | 'left', Point>;
+  edges: Array<{ start: Point; end: Point }>;
+};
 
-async function readEdgeEndpointsScreen(edge: Locator): Promise<{ start: Point; end: Point }> {
-  return edge.evaluate((edgeGroup) => {
-    const path = edgeGroup.querySelector<SVGPathElement>('path.react-flow__edge-path, path[id]');
-    if (!path) {
-      throw new Error('Caminho SVG da aresta não encontrado.');
+// Lê card, handles e pontas das arestas no mesmo quadro de layout, evitando misturar
+// posições de antes e depois de um commit de arraste/snap em avaliações separadas.
+async function readShapeAnchorSample(card: Locator): Promise<ShapeAnchorSample> {
+  return card.evaluate((cardEl) => {
+    const node = cardEl.closest('.react-flow__node') ?? cardEl;
+    const flowRoot = cardEl.closest('.react-flow') ?? document;
+    const cardRect = cardEl.getBoundingClientRect();
+    const handles = {} as Record<'top' | 'right' | 'bottom' | 'left', { x: number; y: number }>;
+    for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+      const handle = node.querySelector(`.react-flow__handle[data-handleid="${side}"]`);
+      if (!handle) {
+        throw new Error(`Conector ${side} não encontrado.`);
+      }
+      const handleRect = handle.getBoundingClientRect();
+      handles[side] = {
+        x: handleRect.x + handleRect.width / 2,
+        y: handleRect.y + handleRect.height / 2,
+      };
     }
-    const totalLength = path.getTotalLength();
-    const startSvg = path.getPointAtLength(0);
-    const endSvg = path.getPointAtLength(totalLength);
-    const ctm = path.getScreenCTM();
-    if (!ctm) {
-      throw new Error('Matriz de transformação de tela da aresta indisponível.');
-    }
-    const start = new DOMPoint(startSvg.x, startSvg.y).matrixTransform(ctm);
-    const end = new DOMPoint(endSvg.x, endSvg.y).matrixTransform(ctm);
+    const edges = Array.from(flowRoot.querySelectorAll('.react-flow__edge')).map((edgeGroup) => {
+      const path = edgeGroup.querySelector<SVGPathElement>('path.react-flow__edge-path, path[id]');
+      if (!path) {
+        throw new Error('Caminho SVG da aresta não encontrado.');
+      }
+      const totalLength = path.getTotalLength();
+      const startSvg = path.getPointAtLength(0);
+      const endSvg = path.getPointAtLength(totalLength);
+      const ctm = path.getScreenCTM();
+      if (!ctm) {
+        throw new Error('Matriz de transformação de tela da aresta indisponível.');
+      }
+      const start = new DOMPoint(startSvg.x, startSvg.y).matrixTransform(ctm);
+      const end = new DOMPoint(endSvg.x, endSvg.y).matrixTransform(ctm);
+      return {
+        start: { x: start.x, y: start.y },
+        end: { x: end.x, y: end.y },
+      };
+    });
     return {
-      start: { x: start.x, y: start.y },
-      end: { x: end.x, y: end.y },
+      box: { x: cardRect.x, y: cardRect.y, width: cardRect.width, height: cardRect.height },
+      handles,
+      edges,
     };
   });
 }
@@ -715,32 +733,51 @@ test.describe('C3 · M13 — Conectores ancorados no contorno visível de elipse
     await connectByHandles(page, triangleId, 'bottom', bottomId, 'top');
     await connectByHandles(page, triangleId, 'left', leftId, 'right');
 
-    // Verifica que os handles e as pontas das arestas estão no contorno real do triângulo (não no bounding box vazio)
+    // Verifica que os handles e as pontas das arestas estão no contorno real do triângulo (não no bounding box vazio).
+    // A amostra lê card, handles e arestas no mesmo quadro; o poll aguarda o quadro estável após arraste ou snap.
     const verifyTriangleAnchors = async () => {
-      const triBox = await boxOf(triangle);
-      for (const side of ['top', 'right', 'bottom', 'left'] as const) {
-        const expected = triangleContourAnchor(triBox, side);
-        const handleCenter = await readHandleCenter(page, triangleId, side);
-        expect(distance(handleCenter, expected)).toBeLessThanOrEqual(10);
-      }
+      await expect
+        .poll(async () => {
+          const sample = await readShapeAnchorSample(triangle);
+          const triBox = sample.box;
+          const handleDistances: Record<'top' | 'right' | 'bottom' | 'left', number> = {
+            top: distance(sample.handles.top, triangleContourAnchor(triBox, 'top')),
+            right: distance(sample.handles.right, triangleContourAnchor(triBox, 'right')),
+            bottom: distance(sample.handles.bottom, triangleContourAnchor(triBox, 'bottom')),
+            left: distance(sample.handles.left, triangleContourAnchor(triBox, 'left')),
+          };
 
-      // Garante que as arestas laterais (left e right) não terminam na borda externa do bounding box
-      const edges = allCanvasEdges(page);
-      const count = await edges.count();
-      expect(count).toBeGreaterThanOrEqual(4);
-      const leftAnchor = triangleContourAnchor(triBox, 'left');
-      const rightAnchor = triangleContourAnchor(triBox, 'right');
+          // Garante que as arestas laterais (left e right) não terminam na borda externa do bounding box
+          const leftAnchor = triangleContourAnchor(triBox, 'left');
+          const rightAnchor = triangleContourAnchor(triBox, 'right');
+          const endpoints = sample.edges.flatMap(({ start, end }) => [start, end]);
 
-      const endpoints: Point[] = [];
-      for (let i = 0; i < count; i += 1) {
-        const { start, end } = await readEdgeEndpointsScreen(edges.nth(i));
-        endpoints.push(start, end);
-      }
+          const nearestLeft =
+            endpoints.length > 0
+              ? Math.min(...endpoints.map((pt) => distance(pt, leftAnchor)))
+              : Number.POSITIVE_INFINITY;
+          const nearestRight =
+            endpoints.length > 0
+              ? Math.min(...endpoints.map((pt) => distance(pt, rightAnchor)))
+              : Number.POSITIVE_INFINITY;
 
-      const nearestLeft = Math.min(...endpoints.map((pt) => distance(pt, leftAnchor)));
-      const nearestRight = Math.min(...endpoints.map((pt) => distance(pt, rightAnchor)));
-      expect(nearestLeft).toBeLessThanOrEqual(14);
-      expect(nearestRight).toBeLessThanOrEqual(14);
+          return {
+            handlesWithinContour: Object.values(handleDistances).every((d) => d <= 10),
+            edgeCountOk: sample.edges.length >= 4,
+            leftEdgeWithinContour: nearestLeft <= 14,
+            rightEdgeWithinContour: nearestRight <= 14,
+            handleDistances,
+            edgeCount: sample.edges.length,
+            nearestLeft,
+            nearestRight,
+          };
+        })
+        .toMatchObject({
+          handlesWithinContour: true,
+          edgeCountOk: true,
+          leftEdgeWithinContour: true,
+          rightEdgeWithinContour: true,
+        });
     };
 
     await verifyTriangleAnchors();
@@ -763,12 +800,21 @@ test.describe('C3 · M13 — Conectores ancorados no contorno visível de elipse
     await connectByHandles(page, ellipseId, 'right', bottomId, 'left');
 
     const verifyEllipseAnchors = async () => {
-      const ellBox = await boxOf(ellipse);
-      for (const side of ['top', 'right', 'bottom', 'left'] as const) {
-        const expected = ellipseContourAnchor(ellBox, side);
-        const handleCenter = await readHandleCenter(page, ellipseId, side);
-        expect(distance(handleCenter, expected)).toBeLessThanOrEqual(10);
-      }
+      await expect
+        .poll(async () => {
+          const sample = await readShapeAnchorSample(ellipse);
+          const handleDistances: Record<'top' | 'right' | 'bottom' | 'left', number> = {
+            top: distance(sample.handles.top, ellipseContourAnchor(sample.box, 'top')),
+            right: distance(sample.handles.right, ellipseContourAnchor(sample.box, 'right')),
+            bottom: distance(sample.handles.bottom, ellipseContourAnchor(sample.box, 'bottom')),
+            left: distance(sample.handles.left, ellipseContourAnchor(sample.box, 'left')),
+          };
+          return {
+            handlesWithinContour: Object.values(handleDistances).every((d) => d <= 10),
+            handleDistances,
+          };
+        })
+        .toMatchObject({ handlesWithinContour: true });
     };
 
     await verifyEllipseAnchors();

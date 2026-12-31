@@ -31,7 +31,7 @@
   padding: 4px 8px 4px 12px;
   border-radius: var(--nexora-radius-panel, 8px);
   border: 1px solid var(--nexora-outline, #3a3a39);
-  background-color: rgb(41 41 41 / 96%);
+  background-color: color-mix(in srgb, var(--nexora-surface, #292929) 96%, transparent);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 5%),
     0 1px 2px rgb(22 22 22 / 50%),
@@ -104,7 +104,7 @@
 }
 
 .nexora-group-btn:hover:not(:disabled) {
-  background-color: #3c3c3a;
+  background-color: color-mix(in srgb, var(--nexora-surface-high, #323231) 88%, var(--nexora-heading, #ffffff));
   color: var(--nexora-heading, #ffffff);
 }
 
@@ -527,7 +527,7 @@
 }
 
 .nexora-group-item-btn:hover {
-  background-color: #3c3c3a;
+  background-color: color-mix(in srgb, var(--nexora-surface-high, #323231) 88%, var(--nexora-heading, #ffffff));
   color: var(--nexora-heading, #ffffff);
 }
 

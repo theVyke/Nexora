@@ -309,8 +309,17 @@ export function getCardVisualStyle(
     '--nexora-card-radius'?: string
   } = {}
 
-  if (node.style?.backgroundColor !== undefined || node.style?.fillOpacity !== undefined) {
+  if (node.style?.backgroundColor !== undefined) {
     cardStyle.backgroundColor = hexToRgba(resolved.backgroundColor, resolved.fillOpacity)
+  } else if (node.style?.fillOpacity !== undefined) {
+    if (resolved.fillOpacity <= 0) {
+      cardStyle.backgroundColor = 'transparent'
+    } else if (resolved.fillOpacity >= 1) {
+      cardStyle.backgroundColor = `var(--nexora-surface, ${DEFAULT_NODE_BACKGROUND})`
+    } else {
+      const percent = Math.round(resolved.fillOpacity * 10000) / 100
+      cardStyle.backgroundColor = `color-mix(in srgb, var(--nexora-surface, ${DEFAULT_NODE_BACKGROUND}) ${percent}%, transparent)`
+    }
   }
 
   const hasCustomBorderOpacity = node.style?.borderOpacity !== undefined

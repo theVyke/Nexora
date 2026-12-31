@@ -754,6 +754,17 @@ test.describe('C4 · M17 — Diálogo de recorte: máscara, oito alças, grade d
     }
 
     const stageImg = stage.locator('img').first();
+    await expect
+      .poll(async () =>
+        stage.evaluate((el) => {
+          const img = el.querySelector('img');
+          if (!img || !img.complete || img.naturalWidth === 0 || img.naturalHeight === 0) return false;
+          const expectedRatio = img.naturalWidth / img.naturalHeight;
+          const appliedRatio = Number(el.style.getPropertyValue('--image-ratio'));
+          return Number.isFinite(appliedRatio) && Math.abs(appliedRatio - expectedRatio) < 0.01;
+        }),
+      )
+      .toBe(true);
     const imgBox = await boxOf(stageImg);
 
     // Arrasta para desenhar nova seleção e confirma contenção dentro da imagem e grade ativa durante arraste.
