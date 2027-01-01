@@ -17,13 +17,13 @@ Os recursos abaixo estão no código da branch `main`. Os pacotes para Windows f
 
 ## Como baixar e abrir no Windows 10 ou 11
 
-1. **Abra a página de downloads.** Clique em [Releases do Nexora](https://github.com/theVyke/Nexora/releases) e localize a versão **v0.0.3-beta.1**.
-2. **Baixe o aplicativo.** Abaixo da descrição dessa versão, procure a lista **Assets**. Se estiver recolhida, clique em **Assets** para expandir. Clique no arquivo **Nexora-0.0.3-beta.1-Windows.zip**. O item *Source code* contém o código do projeto, e o arquivo `.nxupdate` serve para atualizar uma instalação existente.
+1. **Abra a página de downloads.** Consulte as [Releases do Nexora](https://github.com/theVyke/Nexora/releases) para ver os pacotes publicados.
+2. **Baixe o aplicativo.** Na lista **Assets** da versão desejada, escolha **Nexora-<versão>-Windows.zip**. O item *Source code* contém o código do projeto, e o arquivo `.nxupdate` serve para atualizar uma instalação existente.
 3. **Extraia o ZIP.** No Explorador de Arquivos, abra **Downloads**, clique com o botão direito no ZIP, escolha **Extrair tudo…** e confirme em **Extrair**.
 4. **Inicie o Nexora.** Na pasta extraída, clique duas vezes em **Nexora.exe**. O aplicativo abrirá no navegador em `http://127.0.0.1:4174`. Mantenha a janela do iniciador aberta enquanto usa o Nexora.
 5. **Crie seu primeiro mapa.** Clique em **Novo projeto**. Para voltar a ele outro dia, abra **Nexora.exe** e use o mesmo navegador e perfil.
 
-Já usa uma versão anterior? Exporte seus projetos em JSON antes de trocar de instalação. Consulte a seção **Organização e backup** abaixo.
+Já usa uma versão anterior? Consulte o [guia de instalação, atualização e recuperação da série 0.0.4 beta](distribution/GUIA-WINDOWS.md).
 
 ## Para desenvolvedores · executar a partir do código
 
