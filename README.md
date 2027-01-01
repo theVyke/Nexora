@@ -2,6 +2,19 @@
 
 O Nexora é um aplicativo para organizar notas, imagens e ideias em um mapa visual. Seus projetos ficam salvos no navegador do seu computador.
 
+## Novidades da Beta 4
+
+Os recursos abaixo estão no código da branch `main`. Os pacotes para Windows ficam na página de Releases. Consulte o [histórico de mudanças](distribution/notes.txt).
+
+- **Imagens.** Cole capturas ou imagens copiadas e arraste arquivos para o canvas. O Nexora distribui os cartões em cascata e pede confirmação a partir de 10 imagens. A colagem depende dos dados disponibilizados pelo navegador. Se um site bloquear o arraste, importe o arquivo local. Selecione a imagem para **Adicionar descrição**. No recorte, apague e redigite os percentuais antes de aplicar.
+- **Notas e estilos.** Redimensione notas que têm apenas título e digite tamanhos de fonte de 10 a 100 px em **Tipografia**. Ajuste separadamente a opacidade do preenchimento e do contorno e o raio dos cantos. Copie e cole estilos ou use o **Pincel de estilo** entre cartões do mesmo tipo.
+- **Edição em lote.** Selecione cartões do mesmo tipo ou várias setas para ajustar suas propriedades em conjunto. Defina um estilo padrão para novos cartões por tipo. O padrão do canvas tem prioridade sobre o do projeto, seguido pelo global e pelo padrão do sistema.
+- **Alinhamento e camadas.** Ative a atração para alinhar à grade ou a outros cartões com guias visuais. Use **Para frente**, **Para trás**, **Para o topo** e **Para o fundo** no menu de camadas.
+- **Setas.** Novas conexões começam em Bézier, com padrão configurável. Escolha acabamento desenhado, opacidade, tipografia do rótulo, ancoragem no perímetro ou dentro do cartão e passagem acima ou atrás dos elementos. O desvio de obstáculos é configurável nos trajetos ortogonais.
+- **Grupos.** Veja as mudanças de nome, cor e opacidade durante a edição. Arraste as alças para redimensionar a moldura. Segure **Shift** para ajustar também os membros proporcionalmente. Nas configurações, mantenha a associação manual ou habilite entrada e saída por arraste.
+- **Vínculos e tarefas.** Crie atalhos para cartões ou grupos em outros subcanvases. Digite `[[nome]]` no editor para escolher e mencionar um destino. Consulte os vínculos de saída na origem. Uma seta pode virar vínculo por uma ação explícita. Marque tarefas no próprio canvas. Os itens concluídos aparecem riscados.
+- **Histórico.** Desfazer reverte uma escolha confirmada ou uma operação em lote. Cores percorridas durante a prévia e edições canceladas ficam fora do histórico.
+
 ## Como baixar e abrir no Windows 10 ou 11
 
 1. **Abra a página de downloads.** Clique em [Releases do Nexora](https://github.com/theVyke/Nexora/releases) e localize a versão **v0.0.3-beta.1**.
@@ -10,7 +23,7 @@ O Nexora é um aplicativo para organizar notas, imagens e ideias em um mapa visu
 4. **Inicie o Nexora.** Na pasta extraída, clique duas vezes em **Nexora.exe**. O aplicativo abrirá no navegador em `http://127.0.0.1:4174`. Mantenha a janela do iniciador aberta enquanto usa o Nexora.
 5. **Crie seu primeiro mapa.** Clique em **Novo projeto**. Para voltar a ele outro dia, abra **Nexora.exe** e use o mesmo navegador e perfil.
 
-Já usa uma versão anterior? Consulte o [guia de backup, atualização e recuperação](docs/distribuicao-beta-003.md) antes de trocar de instalação.
+Já usa uma versão anterior? Exporte seus projetos em JSON antes de trocar de instalação. Consulte a seção **Organização e backup** abaixo.
 
 ## Para desenvolvedores · executar a partir do código
 
@@ -45,7 +58,7 @@ Use o mesmo navegador, perfil, endereço e porta para recuperar os dados locais.
 
 - Clique em um cartão e use **Shift + clique** para incluir ou retirar outros da seleção. Selecione pelo menos dois cartões livres e escolha **Agrupar**. Defina nome, cor e opacidade.
 - Arraste o título ou a borda da moldura para mover o grupo. Esc cancela o arraste. Mover um cartão individualmente mantém sua associação. **Editar grupo** permite adicionar e remover membros.
-- Um cartão pertence a um grupo por vez. Se restar apenas um membro, o grupo se desfaz. **Desagrupar** preserva cartões e conexões.
+- Um cartão pertence a um grupo por vez. Se restar apenas um membro, o grupo se desfaz. **Desagrupar** preserva os cartões e as setas entre eles. As setas ligadas à moldura são removidas e vínculos para o grupo ficam indisponíveis. Desfazer restaura o grupo com suas conexões.
 - Abra o painel pelo **N**. Use **Buscar canvases** para localizar um quadro na árvore. Em **Elementos**, filtre por tipo ou grupo e clique em um resultado para centralizá-lo. **Fixar painel** mantém a navegação aberta ao trocar de canvas durante a sessão.
 
 ### Imagens locais · F05
@@ -79,37 +92,3 @@ Na barra de uma nota selecionada, abra **Propriedades**. Edite o título e as di
 ### Exclusões
 
 No painel, **Excluir canvas** bloqueia quadros com filhos, vínculos recebidos e a última raiz. Remover um filho permitido remove também seu cartão no pai e as linhas associadas. No Dashboard pessoal, limpe a busca e use a lixeira em Recentes para remover o projeto inteiro. É necessário digitar o nome exato. A exclusão é permanente. Exporte antes e guarde o arquivo.
-
-## Wireframe local
-
-Na raiz do projeto, execute:
-
-```powershell
-python -m http.server 4173 --bind 127.0.0.1 --directory prototype
-```
-
-Abra [o protótipo](http://127.0.0.1:4173/#/) para explorar o workspace Mar de Vidro ou [o primeiro acesso](http://127.0.0.1:4173/?cenario=vazio#/) para começar com um workspace vazio. As alterações ficam na sessão e são reiniciadas ao recarregar.
-
-Use a roda do mouse para ajustar o zoom e arraste o fundo para selecionar por área. Segure **Espaço** enquanto arrasta para mover a vista. As setas e as teclas +/− também funcionam com o quadro em foco. O botão **Atalhos** reúne os comandos do editor.
-
-Use os botões **Projetos** e **Canvases** na barra global para explorar outros projetos enquanto trabalha. Clique no ícone do **Nexora**, no topo esquerdo, para exibir ou recolher o painel lateral. Ao reabrir, você retoma a última visualização, com a consulta de projetos preservada. A busca do Dashboard e do painel de projetos ignora acentos e ordena as correspondências por relevância.
-
-**Criar subcanvas**, no editor, seleciona o novo cartão no quadro pai. Abra com duplo clique ou **Enter**. **Vincular canvas** cria um cartão para um destino existente. O menu de contexto oferece **Remover vínculo**.
-
-Para executar os testes com Python, Playwright e Edge instalados, rode `python prototype/tests.py` em outro terminal com o servidor em execução.
-
-Selecione dois ou mais cartões livres e use **Agrupar** em Propriedades, no menu de contexto ou com **Ctrl/⌘ + G**. Arraste o título ou a borda da moldura para mover o grupo. Para adicionar cartões a um grupo existente, selecione os cartões livres e escolha o grupo de destino em **Propriedades**. Abra **Elementos** na barra lateral para localizar cartões e grupos do canvas atual por texto, tipo ou grupo. As alterações duram até recarregar a página.
-
-Para experimentar a criação, abra Porto das Brumas, escolha **Texto**, **Imagem**, **Vídeo** ou **Forma** na barra e clique no quadro. Com a ferramenta ativa, **Enter** insere no centro e **Esc** cancela. Arraste um elemento ou ajuste posição e tamanho em **Propriedades**.
-
-Selecione uma imagem ou um vídeo e use **Adicionar detalhes** no cartão, em **Propriedades** ou no menu de contexto. O editor é o mesmo das notas de texto, com título, subtítulo, listas e links. Use **Ctrl/⌘ + Enter** ou clique fora para confirmar e **Esc** para cancelar. Para editar novamente, dê um duplo clique no texto ou pressione **Enter** com o cartão em foco.
-
-Ao inserir um vídeo, escolha um arquivo local de até **100 MB** em um formato que seu navegador consiga reproduzir. O cartão mostra uma miniatura estática. Use **Reproduzir** para abrir o player ampliado. O botão **Fechar** e a tecla **Esc** interrompem a reprodução. Cada abertura começa do início. O arquivo fica disponível até recarregar a página.
-
-Por padrão, o cartão mostra uma prévia dos textos longos. Clique nele para ler tudo. Use o alfinete **Manter texto expandido** para exibir o texto inteiro mesmo sem seleção. A escolha vale só para aquele cartão. **Ocultar detalhes** preserva o conteúdo para quando você escolher **Mostrar detalhes**.
-
-Em **Recortar imagem**, arraste para desenhar a área visível. Mova a seleção pelo centro, ajuste as oito alças ou use os campos percentuais. Para desenhar outra área, arraste fora do retângulo. **Aplicar recorte** confirma os ajustes de uma vez. Reabra o recorte para refiná-lo ou use **Restaurar imagem inteira** para recuperar o original.
-
-Use **Conectar** para escolher a origem e o destino no mesmo canvas. Pelo teclado, use **Tab** para focar cada elemento e **Enter** para confirmar. Selecione a linha ou o marcador da conexão para editar o rótulo e a direção ou excluir a ligação em **Propriedades**.
-
-Em **Configurações**, use **Simular falha de salvamento** com um canvas aberto para verificar o estado de erro e a ação **Tentar novamente**.

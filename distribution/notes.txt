@@ -1,3 +1,23 @@
+v0.0.3 - beta 4
+
+Novidades
+- Colagem e arraste de imagens para o canvas, com importação em cascata e confirmação para lotes a partir de 10 imagens.
+- Atalho Adicionar descrição no cartão de imagem. Tipografia com valores manuais de 10 a 100 px.
+- Pincel, cópia e colagem de estilo, edição em lote e padrões por tipo no canvas, no projeto e nas configurações globais.
+- Opacidade do contorno independente do preenchimento e ajuste do raio dos cantos.
+- Encaixe na grade, guias de alinhamento e comandos de ordem das camadas.
+- Conexões Bézier por padrão, com configuração de trajeto, acabamento desenhado, ancoragem livre ou interna, camadas, opacidade e tipografia do rótulo.
+- Grupos com prévia de estilo, ajuste da moldura, escala proporcional dos membros e associação por arraste configurável.
+- Vínculos para cartões e grupos entre subcanvases, menções no editor e conversão explícita de setas em vínculos.
+- Listas de tarefas com marcação no canvas e itens concluídos riscados.
+
+Correções
+- Histórico registra escolhas confirmadas e desfaz alterações coletivas em uma única etapa.
+- Notas com apenas título respeitam a altura configurada.
+- Campos percentuais do recorte podem ficar vazios durante a edição. A seleção de recorte responde sem atrasos de transição sob movimento reduzido.
+- Reconexão respeita cartões sobrepostos a grupos. Os controles Bézier e a seleção de setas voltam a responder corretamente.
+- Contraste de cartões, controles de grupo e propriedades de conexões corrigido nos temas claro e escuro.
+
 v0.0.3 - beta 3
 - Acrescentado edição tipográfica: tipos de fonte, tamanho categorizado por título e comportamento
 - Corrigido comportamento errado onde tag de senha e email apareciam em campos de texto
