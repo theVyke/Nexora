@@ -1,4 +1,4 @@
-v0.0.3 - beta 4
+v0.0.4
 
 Novidades
 - Colagem e arraste de imagens para o canvas, com importação em cascata e confirmação para lotes a partir de 10 imagens.
@@ -17,7 +17,3 @@ Correções
 - Campos percentuais do recorte podem ficar vazios durante a edição. A seleção de recorte responde sem atrasos de transição sob movimento reduzido.
 - Reconexão respeita cartões sobrepostos a grupos. Os controles Bézier e a seleção de setas voltam a responder corretamente.
 - Contraste de cartões, controles de grupo e propriedades de conexões corrigido nos temas claro e escuro.
-
-v0.0.3 - beta 3
-- Acrescentado edição tipográfica: tipos de fonte, tamanho categorizado por título e comportamento
-- Corrigido comportamento errado onde tag de senha e email apareciam em campos de texto
